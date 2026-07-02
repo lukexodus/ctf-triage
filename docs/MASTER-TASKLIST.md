@@ -3,6 +3,7 @@
 **Companion doc:** `CONTRACT.md` — read that first. This list assumes its interface, directory layout, language-choice table, and labeling conventions.
 **Total tasks:** 46 — 1 bootstrap + 7 core-backbone + 38 spread across all 10 named categories. (v0.3: +3 tasks — TASK-REV-004, TASK-PWN-004, TASK-CORE-007 — added for the Option-C fuzzing/symbex lead-generation scope. See CONTRACT.md §9.)
 **Legend:** Must-have / Should-have / Stretch — see CONTRACT.md §7. Where a task's "Assumptions" line just says "per CONTRACT.md §0," no task-specific surprise applies beyond the standard unverified-tool-name caveat.
+**Recommended model** *(added v0.4)*: one of Gemini Flash High / Gemini Pro High / Sonnet Thinking / Opus Thinking per task — rubric in CONTRACT.md §10. **[Unverified]/[Inference], stated once here rather than 46 times:** this is a reasoned complexity/stakes judgment, not a benchmarked comparison between these four specific model configurations on this kind of work — treat each line as a starting default, not a settled fact.
 
 ---
 
@@ -20,6 +21,7 @@
 **Non-Goals:** Does not auto-install anything by default — installing security tooling unattended deserves a deliberate flag, not a silent side effect. Offers an `--install` switch (shells out to `pacman -S` / `gem install` / `pip install --break-system-packages` per package, matching whichever manager the check step found it under) as opt-in only.
 **Assumptions / Unverified Deps:** This task's entire purpose is resolving that uncertainty — see CONTRACT.md §0. Also confirms whether `python-pillow` and `angr` are pacman-packaged or need a venv (CONTRACT.md §8) — [Unverified] as of this revision, neither has actually been checked against a live repo listing; that check is this task's job, not something assumed here.
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (foundational — every other task assumes its output).
 
 ### TASK-CORE-001 — ctf.sh orchestrator
 **Objective:** Single entrypoint — takes a challenge file/target and flag prefix, drives an fzf category+hint picker, and dispatches to the matching module via `lib/runner.sh`.
@@ -33,6 +35,7 @@
 **Non-Goals:** Does not parse tool output itself — that's `flaghunt.sh`'s job.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (foundational orchestrator, stateful mid-run dispatch).
 
 ### TASK-CORE-002 — identify.sh
 **Objective:** Universal first pass, run regardless of chosen category — `file`, `exiftool`, `binwalk` (quick non-extracting scan + entropy via `-E`), and hashes (md5/sha1/sha256) — so a miscategorized challenge gets caught immediately.
@@ -46,6 +49,7 @@
 **Non-Goals:** Does not extract or carve — that's TASK-FORENSICS-002.
 **Assumptions / Unverified Deps:** [Inference] Relies on `binwalk -E` for entropy — flag noted in CONTRACT.md §5, confirm the exact flag via TASK-SETUP-001 or `binwalk --help`. Otherwise per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (universal first pass, but mechanical).
 
 ### TASK-CORE-003 — runner.sh
 **Objective:** Shared lib for running several sub-tools in parallel with per-tool timeouts, so one slow/hung tool doesn't stall a whole module.
@@ -59,6 +63,7 @@
 **Non-Goals:** Does not retry failed commands automatically.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0 (assumes `parallel` is pacman-packaged, which is very standard).
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (foundational — timeout + exit-code aggregation shared by every module).
 
 ### TASK-CORE-004 — logging.sh
 **Objective:** Consistent, timestamped logging across every module so `loot/` output is greppable after the fact.
@@ -72,6 +77,7 @@
 **Non-Goals:** Not a replacement for each tool's raw `.out` file — a summary layer on top.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Flash High — Tier 1 (straightforward logging function).
 
 ### TASK-CORE-005 — flaghunt.sh
 **Objective:** Background watcher over the `loot/` tree that `rg`-matches every new/changed file against the flag-format regex, and additionally runs `decode_chain.py` against any blob that looks encoded rather than plaintext before re-checking.
@@ -85,6 +91,7 @@
 **Non-Goals:** Does not attempt cryptographic attacks needing key search (RSA, XOR-key brute) — only reversible encodings. Attacks are the crypto module's job.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (foundational — this is the actual flag-finding mechanism).
 
 ### TASK-CORE-006 — notify.sh
 **Objective:** Fires `notify-send` (and optionally a webhook POST) on a flaghunt match or a module exiting 1.
@@ -98,6 +105,7 @@
 **Non-Goals:** Does not manage webhook creation — one-time manual setup if wanted at all.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have (genuinely optional now that it's solo — desktop notification alone likely covers most of the value).
+**Recommended model:** Gemini Flash High — Tier 1 (simple notifier wrapper).
 
 ### TASK-CORE-007 — Cross-category lead scoring *(added v0.3)*
 **Objective:** Aggregate signal from TASK-REV-002 (suspicious function names surfaced from disassembly), TASK-REV-004 (fuzzing crash leads), and TASK-PWN-004 (symbolic-execution reachability leads) into one ranked, human-readable list per challenge — so leads surface by likely relevance instead of sitting as three separate flat files that need manual cross-referencing.
@@ -112,6 +120,7 @@
 **Non-Goals:** Does not remove or hide the underlying per-tool output files — a ranked index on top of the raw data, not a replacement for it.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have — part of the Option-C build (CONTRACT.md §9), not a v0.2 baseline requirement. Its value depends on TASK-REV-004/TASK-PWN-004 actually running and producing leads worth ranking.
+**Recommended model:** Sonnet Thinking — Tier 3 (real weighted-scoring algorithm design).
 
 ---
 
@@ -129,6 +138,7 @@
 **Non-Goals:** Does not attempt to interpret extracted files — that's routed back through `identify.sh` recursively or left for manual review.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (conditional extraction-vs-signature logic).
 
 ### TASK-FORENSICS-002 — Carving & extraction pass
 **Objective:** File carving for cases binwalk's signature scan misses or a filesystem is corrupted/headerless — `foremost` and `scalpel` for carving, `bulk_extractor` for emails/URLs/credit-card-pattern/crypto-key artifacts.
@@ -142,6 +152,7 @@
 **Non-Goals:** Does not attempt filesystem repair.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (conditional dedup + summarization).
 
 ### TASK-FORENSICS-003 — Document format handlers
 **Objective:** Format-specific analysis for PDF (`pdfid`, `pdf-parser`, `peepdf`) and Office documents (`oletools` — `olevba`, `oleid`), conditional on file type detected by `identify.sh`.
@@ -155,6 +166,7 @@
 **Non-Goals:** Does not render/execute macros — static analysis only.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (conditional dispatch by file type).
 
 ### TASK-FORENSICS-004 — Disk/memory image triage
 **Objective:** `sleuthkit` (`mmls`, `fls`) for disk images; `volatility3` for memory dumps — conditional on file signature.
@@ -168,6 +180,7 @@
 **Non-Goals:** Does not run volatility3's full plugin suite by default (this is genuinely slow) — a curated fast subset first, with a documented way to expand it manually.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0. [Unverified] Exact current volatility3 plugin names aren't confirmed here — worth a version check, since these have changed between volatility2 and volatility3.
 **Priority:** Should-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (profile/plugin routing + doc-flagged version uncertainty).
 
 ---
 
@@ -185,6 +198,7 @@
 **Non-Goals:** [Unverified] How much marginal value the Python supplement adds beyond zsteg isn't established — this task explicitly does not promise to catch everything zsteg misses, only to check a documented set of additional bit-plane/channel combinations.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0 — zsteg specifically needs `gem`, not `pacman` (flagged in CONTRACT.md §5).
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (bash/Ruby/Python sequencing across tools).
 
 ### TASK-STEGO-002 — steghide/stegseek passphrase attempts
 **Objective:** Try `stegseek` first (fast, wordlist-based steghide cracker), falling back to `steghide` directly with a small curated wordlist if stegseek isn't applicable.
@@ -198,6 +212,7 @@
 **Non-Goals:** Does not attempt a full rockyou-scale brute force by default.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (fallback + time-box logic).
 
 ### TASK-STEGO-003 — Audio stego checks
 **Objective:** Render a spectrogram (via `sox` or `ffmpeg`) for visual inspection — a surprising number of audio-stego challenges hide text/images directly in the spectrogram — plus a basic LSB check on WAV files.
@@ -211,6 +226,7 @@
 **Non-Goals:** Does not attempt audio steganalysis beyond LSB and visual spectrogram inspection (e.g. no echo-hiding detection — a genuinely deep rabbit hole with low probability of appearing in a regional-tier competition).
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (reuses stego_lsb.py, moderate wrapping).
 
 ### TASK-STEGO-004 — Appended/trailing-data interpretation
 **Objective:** Re-examine TASK-FORENSICS-001's binwalk output specifically through a "hidden flag" lens rather than a "hidden file" lens — trailing bytes after a recognized format's expected end are a classic simple-stego trick.
@@ -224,6 +240,7 @@
 **Non-Goals:** Does not perform new extraction — that's already TASK-FORENSICS-001's job.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Flash High — Tier 1 (pure reinterpretation of existing output, no new logic).
 
 ---
 
@@ -241,6 +258,7 @@
 **Non-Goals:** Does not attempt encodings that need a key/password (that's XOR/classical-cipher/RSA territory below).
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (recursive algorithm with termination logic, shared by 2 callers).
 
 ### TASK-CRYPTO-002 — Classical cipher sweep
 **Objective:** Caesar (all 25 shifts), Vigenère (key-length detection via index of coincidence, then key search), and simple substitution (frequency-based scoring), each scored against English letter/n-gram frequency to auto-rank candidate plaintexts.
@@ -254,6 +272,7 @@
 **Non-Goals:** Does not attempt polyalphabetic ciphers beyond Vigenère (e.g. no Playfair/Hill cipher solver) — flagged as a gap, not silently skipped.
 **Assumptions / Unverified Deps:** [Unverified] No confirmed existing standard package for this specific combination was identified — worth a quick check before building from scratch; if one exists, wrapping it beats this custom implementation. Otherwise per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (real statistical algorithm design (IoC, frequency scoring)).
 
 ### TASK-CRYPTO-003 — RSA weak-key attack pass
 **Objective:** Run `RsaCtfTool`'s local attack suite (common modulus, Wiener, Fermat, small-e, Bleichenbacher, etc.) against provided RSA parameters, then query factordb.com for the modulus if local attacks don't factor it.
@@ -267,6 +286,7 @@
 **Non-Goals:** Does not implement new RSA attacks beyond what RsaCtfTool already covers.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (wraps RsaCtfTool + light text parsing).
 
 ### TASK-CRYPTO-004 — XOR analysis
 **Objective:** Wrap `xortool` for single-byte and repeating-key XOR key-length/key detection against English-scored plaintext.
@@ -280,6 +300,7 @@
 **Non-Goals:** Does not attempt XOR against a known-plaintext crib beyond what `xortool` already supports natively.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (wraps xortool + fallback reuse).
 
 ### TASK-CRYPTO-005 — Hash/JWT quick-attempt pass
 **Objective:** Identify hash type (`hash-identifier` or `hashid`), attempt a time-boxed `hashcat`/`john` run against the small curated wordlist (not a full rockyou-scale attack), and separately check JWTs for algorithm-confusion (`alg: none`, RS256→HS256) and weak-secret vulnerabilities.
@@ -293,6 +314,7 @@
 **Non-Goals:** Does not attempt GPU-accelerated large-scale hash cracking — out of scope for a triage tool.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
+**Recommended model:** Gemini Pro High — Tier 2 (known, bounded hash/JWT checks).
 
 ---
 
@@ -310,6 +332,7 @@
 **Non-Goals:** Does not unpack or decompile automatically — flags what's needed, leaves the actual unpacking/decompiling as a deliberate next step.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (signature-based packer/language ID).
 
 ### TASK-REV-002 — Headless disassembly dump
 **Objective:** Batch `radare2` (`r2 -qc 'aaa; afl; pdf @@ sym.*' -`) or equivalent headless-analysis dump to a readable text file, so a first skim doesn't require opening a GUI disassembler.
@@ -323,6 +346,7 @@
 **Non-Goals:** Does not attempt automatic vulnerability detection — this is a readability aid, not a static analyzer.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (r2 batch command + output reorganization).
 
 ### TASK-REV-003 — Dynamic trace wrapper
 **Objective:** `strace`/`ltrace` wrapper for binaries that are actually runnable in the local environment (matching architecture, no missing shared libraries).
@@ -336,6 +360,7 @@
 **Non-Goals:** Does not attempt cross-architecture emulation (e.g. no automatic QEMU setup) — flags architecture mismatch and stops.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
+**Recommended model:** Gemini Pro High — Tier 2 (simple check, but gates TASK-REV-004/TASK-PWN-004).
 
 ### TASK-REV-004 — Fuzzing lead-generator (afl++/honggfuzz wrapper) *(added v0.3)*
 **Objective:** Time-boxed background fuzzing pass over a runnable binary, using `afl++` or `honggfuzz`, producing a deduplicated, human-reviewable list of crashing inputs. Surfaces candidate leads only — does not analyze root cause or act on any crash. This is the "Option A" component from the automation-scope tradeoff review (CONTRACT.md §9).
@@ -350,6 +375,7 @@
 **Non-Goals:** Does not analyze *why* an input crashes the binary, does not classify the crash as exploitable, and does not generate or fire an exploit. Root-cause analysis and exploit development stay manual — see CONTRACT.md §9.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0 — `afl++`/`honggfuzz` package availability is unverified until TASK-SETUP-001 runs. [Speculation] Whether hack4gov's actual pwn/rev binaries are shallow enough for this to plausibly find something within a jeopardy-length window is unconfirmed — flagged as an open question in the automation-scope review and still unanswered as of this revision.
 **Priority:** Should-have. [Inference] Not Must-have: this is the higher-build-cost, higher-risk path from the tradeoff table, added alongside continued category-deepening rather than in place of it — its absence doesn't block a working triage tool the way a Must-have task's would.
+**Recommended model:** Sonnet Thinking — Tier 3 (budget + crash-dedup logic, genuinely novel here).
 
 ---
 
@@ -367,6 +393,7 @@
 **Non-Goals:** Does not attempt exploitation itself.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (patching logic, foundational for TASK-PWN-002/003).
 
 ### TASK-PWN-002 — one_gadget enumeration
 **Objective:** Run `one_gadget` against the provided libc to enumerate one-shot shell-spawning gadget offsets, ready to reference if the exploit strategy calls for one.
@@ -380,6 +407,7 @@
 **Non-Goals:** Does not evaluate which gadget is actually reachable from a given bug — that's manual exploit-development work.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (wraps one_gadget, structured parsing).
 
 ### TASK-PWN-003 — pwntools exploit-skeleton scaffold generator
 **Objective:** Generate a starter `exploit.py` using `pwntools` conventions (connect/local toggle, libc/binary paths pre-filled from TASK-PWN-001's findings), so exploit development starts from a working scaffold instead of a blank file.
@@ -393,6 +421,7 @@
 **Non-Goals:** Does not generate any actual exploit logic — purely scaffolding.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
+**Recommended model:** Gemini Flash High — Tier 1 (static template generation).
 
 ### TASK-PWN-004 — angr symbolic-execution reachability report *(added v0.3)*
 **Objective:** Run `angr`-based symbolic execution against a runnable binary to enumerate reachable program states worth manual attention (e.g. states reaching a function whose name suggests relevance — "win," "flag," "check" — or states reaching a crash), formatted as a readable report. This is the "Option A" symbolic-execution component from the automation-scope tradeoff review (CONTRACT.md §9) — not an automatic exploit generator; it stops at "here are paths worth looking at."
@@ -407,6 +436,7 @@
 **Non-Goals:** Does not construct or fire an exploit from a solved state — hands off a solved-input candidate for manual review and continuation. Same boundary as TASK-REV-004; see CONTRACT.md §9.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0 — `angr` package availability is unverified until TASK-SETUP-001 runs (also see CONTRACT.md §8 on its packaging weight relative to Pillow). Same hack4gov-binary-shape caveat as TASK-REV-004 applies: unconfirmed whether this pays off against hack4gov's actual challenges specifically, as opposed to the general CTF-binary envelope angr is documented to handle.
 **Priority:** Should-have, same reasoning as TASK-REV-004 — part of the Option-C build, not a v0.2 baseline requirement.
+**Recommended model:** Opus Thinking — Tier 4 (hardest algorithmic task in this list — symbolic execution + path-explosion management).
 
 ---
 
@@ -426,6 +456,7 @@
 **Non-Goals:** Never scans anything beyond the exact target given for this challenge — this is a hard operating rule, not a preference.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (safety-critical scope guard, real-world consequences if wrong).
 
 ### TASK-MACHINE-002 — Version/CVE correlation
 **Objective:** Cross-reference TASK-MACHINE-001's fingerprinted service versions against `searchsploit`'s local exploit-db mirror.
@@ -439,6 +470,7 @@
 **Non-Goals:** Does not attempt any listed exploit automatically.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (nmap-output parsing + match logic).
 
 ### TASK-MACHINE-003 — Curated default-credential check
 **Objective:** Try a small, curated list of well-known default credentials against services identified by TASK-MACHINE-001 (e.g. admin/admin on a detected web login) — explicitly not a heavy bruteforce.
@@ -452,6 +484,7 @@
 **Non-Goals:** Does not attempt a real wordlist-scale bruteforce — that risks locking accounts or triggering rate limits that affect other competitors on shared infrastructure.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
+**Recommended model:** Sonnet Thinking — Tier 3 (touches shared competition infrastructure).
 
 ---
 
@@ -469,6 +502,7 @@
 **Non-Goals:** Never touches any URL beyond the exact one given for this challenge.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (safety-critical scope guard, same stakes as TASK-MACHINE-001).
 
 ### TASK-WEB-002 — Scoped content discovery
 **Objective:** `ffuf` directory/file brute force, starting with a small, fast wordlist and only escalating to a larger one if time allows and the first pass found something worth following up on.
@@ -482,6 +516,7 @@
 **Non-Goals:** Does not run the largest available wordlists by default — a documented manual escalation path exists, not an automatic one.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (tiered wordlist escalation logic).
 
 ### TASK-WEB-003 — Known-vuln quick scan
 **Objective:** `nikto` general scan, plus a CMS-specific scanner (`wpscan` for WordPress, etc.) triggered automatically if TASK-WEB-001 fingerprinted a matching CMS.
@@ -495,6 +530,7 @@
 **Non-Goals:** Does not attempt exploitation of any finding.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (conditional CMS dispatch + dedup).
 
 ### TASK-WEB-004 — Source/config disclosure checks
 **Objective:** Check for exposed `.git` (auto-run `git-dumper` if found), `.env`, and common backup-filename patterns (`backup.zip`, `index.php.bak`, etc.) — a very common easy-points category in jeopardy web challenges.
@@ -508,6 +544,7 @@
 **Non-Goals:** Does not attempt to brute-force backup filenames beyond the curated common-pattern list.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (conditional git-dumper trigger).
 
 ### TASK-WEB-005 — Manual-testing parameter report
 **Objective:** Passively enumerate parameters (from forms, URLs found during TASK-WEB-002, and any API-looking endpoints) into a single report that flags likely injection points worth manual testing — this task explicitly does not test them.
@@ -521,6 +558,7 @@
 **Non-Goals:** Does not perform SQLi/XSS/SSRF testing itself — flags leads for a human, consistent with pwn/rev staying manual for the actual exploitation step.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (passive report generation + prioritization).
 
 ---
 
@@ -538,6 +576,7 @@
 **Non-Goals:** Does not extract objects/credentials — that's TASK-NETWORK-002.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (stats dump + surfacing logic).
 
 ### TASK-NETWORK-002 — Object/credential carving from pcap
 **Objective:** `tshark --export-objects` for file/object extraction across HTTP/SMB/etc., plus a credential-pattern grep (basic auth headers, form POST bodies with password fields, FTP/Telnet cleartext) across reassembled streams.
@@ -551,6 +590,7 @@
 **Non-Goals:** Does not attempt to decrypt TLS traffic (no automatic key-log-file handling) unless one is explicitly provided alongside the pcap.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (credential-pattern grep, known patterns).
 
 ### TASK-NETWORK-003 — Zeek structured-log generation
 **Objective:** Run `zeek` (if installed) over the pcap for structured connection/protocol logs — useful when tshark's raw output is too noisy for a specific investigation.
@@ -564,6 +604,7 @@
 **Non-Goals:** Does not write custom Zeek scripts for challenge-specific detection.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0 — zeek is a heavier install than most tools here; TASK-SETUP-001 should report it as an optional/Stretch dependency, not block on it.
 **Priority:** Stretch.
+**Recommended model:** Gemini Flash High — Tier 1 (thin wrapper, skip-if-missing).
 
 ---
 
@@ -581,6 +622,7 @@
 **Non-Goals:** Does not scrape or interpret search engine results — OSINT judgment calls stay manual.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Flash High — Tier 1 (exiftool wrap + URL templating).
 
 ### TASK-OSINT-002 — Domain/infra lookups
 **Objective:** Automated `whois`, `dig` (A/MX/TXT/NS records), and a `crt.sh` certificate-transparency query for any domain-shaped hint given in a challenge.
@@ -594,6 +636,7 @@
 **Non-Goals:** Does not attempt a subdomain brute-force beyond what crt.sh's certificate history already surfaces.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Flash High — Tier 1 (lookup wrap + light dedup/sort).
 
 ### TASK-OSINT-003 — Username correlation leads
 **Objective:** Run a Sherlock-style username-correlation tool across common platforms, explicitly presented as leads to manually verify, not confirmed identity matches.
@@ -607,6 +650,7 @@
 **Non-Goals:** Does not attempt to log into or interact with any matched account.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
+**Recommended model:** Gemini Flash High — Tier 1 (thin wrapper, rate-limit + labeling).
 
 ---
 
@@ -624,6 +668,7 @@
 **Non-Goals:** Does not attempt anything category-specific (that's what the other 10 modules are for).
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Must-have.
+**Recommended model:** Gemini Pro High — Tier 2 (reuses decode_chain.py, no new logic).
 
 ### TASK-MISC-002 — Hidden-artifact checklist
 **Objective:** Check for `.git`/`.svn` exposure and common backup-filename patterns when a directory or site is given but the challenge isn't explicitly categorized as web — shares logic with TASK-WEB-004 rather than duplicating it.
@@ -637,6 +682,7 @@
 **Non-Goals:** Does not duplicate TASK-WEB-004's implementation — this task exists for the case where "misc" is picked instead of "web" from the category list, not to add new capability.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
+**Recommended model:** Gemini Flash High — Tier 1 (reuses TASK-WEB-004's logic, no new design).
 
 ### TASK-MISC-003 — Esoteric-format checklist
 **Objective:** QR/barcode decode via `zbarimg`, plus a lightweight heuristic flag for esolang source (Brainfuck/Malbolge-style character-set detection — these are recognizable by their restricted character set even without full parsing).
@@ -650,6 +696,7 @@
 **Non-Goals:** Does not attempt to execute/interpret any detected esolang code.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
+**Recommended model:** Gemini Flash High — Tier 1 (one-line heuristic + thin wrapper).
 
 ---
 

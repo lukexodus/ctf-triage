@@ -1,6 +1,6 @@
 # ctf-triage — Contract
 
-**Status:** Draft v0.3 — revised to add fuzzing/symbolic-execution lead-generation for pwn/rev on top of the v0.2 thin-wrapper baseline. This is Option C from the automation-scope tradeoff review in `Claude-Project_context_and_background_documentation.md` — the user chose "both" (extra pwn/rev ambition *and* continued depth elsewhere) explicitly, without either of that review's two open questions (prep time remaining; any first-hand signal on hack4gov's actual pwn/rev challenge style) being answered. See §9.
+**Status:** Draft v0.4 — adds a recommended-model tier per task (§10) on top of the v0.3 Option-C scope (fuzzing/symbolic-execution lead-generation for pwn/rev, added per an explicit "both" scope decision — see §9). v0.3's own note is preserved here since it's still accurate: that decision was made without either of its two stated prerequisite questions (prep time remaining; any first-hand signal on hack4gov's actual pwn/rev challenge style) answered.
 **Companion doc:** `MASTER-TASKLIST.md`
 **Scope:** hack4gov regionals prep — jeopardy CTF, solo use, full internet access assumed available on the competition machine (both stated directly by the user, not inferred).
 
@@ -138,3 +138,19 @@ This project wraps and orchestrates fuzzing (`afl++`/`honggfuzz`) and symbolic e
 - **Out of scope, held as a hard line rather than a preference:** anything that takes a crash or a solved symbolic-execution state and constructs, launches, or fires a working exploit automatically. That step stays manual. This line does not move based on framing (competition prep, education, or otherwise) — it's a boundary on the category of tooling itself, not a judgment about intended use.
 
 If a future revision proposes a task that crosses that line, it needs a new contract section, not a quiet addition to an existing module.
+
+## 10. Recommended model per task (added v0.4)
+
+**Framing note, stated once here rather than 46 times:** I cannot verify a performance ranking between Gemini Flash High, Gemini Pro High, Sonnet Thinking, and Opus Thinking on this specific kind of bash/Python CTF-tooling work — no benchmark comparing these four specific configurations against each other on this task type has been checked. **[Unverified].** What follows is a reasoned complexity/stakes rubric — a judgment call about which tasks need more careful reasoning versus which are mechanical — mapped onto the four given options in the order a general "more capability for harder problems" heuristic would suggest. That mapping is **[Inference]**, not a confirmed benchmark result. Treat every "Recommended model" line in `MASTER-TASKLIST.md` as a starting default to override based on actual results, not a settled fact.
+
+Two layers, kept separate so neither is mistaken for the other:
+1. **The complexity/stakes tier a task falls into** — this is a judgment call about the task itself, argued from its objective/acceptance-criteria text, and is reasonably defensible on its own terms.
+2. **Which named model "belongs" to which tier** — this assumes a general capability ordering across these four options that has not been benchmarked here. If that assumption is wrong, the tier assignments in `MASTER-TASKLIST.md` may still be a reasonable difficulty ranking even if the specific model attached to each tier isn't the right pick.
+
+**Tier 1 → Gemini Flash High.** Single-purpose, minimal branching, well-specified from an existing tool's CLI/output format, low blast-radius if subtly wrong (affects one output file, nothing else depends on it).
+
+**Tier 2 → Gemini Pro High.** Moderate conditional/parsing/sequencing logic across one or more tools, still fundamentally wrap-and-orchestrate rather than original algorithm or security-logic design.
+
+**Tier 3 → Sonnet Thinking.** At least one of: genuine algorithm/statistics design (not just wrapping an external tool), foundational/shared-infrastructure code that several other tasks depend on, or elevated correctness stakes because a bug could affect something outside the local environment (shared competition infrastructure, or another task's precondition check).
+
+**Tier 4 → Opus Thinking.** Reserved for the task combining the highest algorithmic novelty with the highest cost of a subtle mistake. Deliberately kept to a single task in this revision — `TASK-PWN-004` — rather than used as a general "important task" label; diluting this tier across many tasks would make it meaningless as a signal.

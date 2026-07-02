@@ -4,7 +4,7 @@ Personal triage/automation tool for jeopardy-format CTF competitions, built for 
 
 *A framing note before anything else, per this project's own convention (CONTRACT.md §0): this file mixes direct facts about the current document set — task counts, directory structure, what has and hasn't been built — with inline-tagged inferences and unverified claims about the external environment (hack4gov's actual rules, tool availability on the competition machine). Each tag applies only to the sentence it's attached to; nothing here chains an unverified claim into a later "fact" without re-flagging it.*
 
-**Status:** Spec complete (Draft v0.3). Implementation has not started — 0 of the 46 tasks in `MASTER-TASKLIST.md` have been built as of this revision. That's a direct statement about this project's own history, not a guess.
+**Status:** Spec complete (Draft v0.4). Implementation has not started — 0 of the 46 tasks in `MASTER-TASKLIST.md` have been built as of this revision. That's a direct statement about this project's own history, not a guess. (v0.4 added a per-task recommended-model tier — CONTRACT.md §10 — on top of v0.3's scope; the "v0.3" references elsewhere in this file are correct historical citations of when specific items were added, not stale version numbers.)
 
 ## Read next, in order
 
