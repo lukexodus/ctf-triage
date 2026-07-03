@@ -59,10 +59,60 @@ cat <<EOF >> "$JOBS"
 300	must	${LOOT_DIR}/binwalk_entropy.out	( cd "$(printf '%q' "$LOOT_DIR")" && binwalk -E -l binwalk_entropy.json "$(printf '%q' "$CHALLENGE")" && mv "$(basename "$CHALLENGE").png" binwalk_entropy.png 2>/dev/null || true )
 EOF
 
-# ── Execute ──────────────────────────────────────────────────────────────
-log_info "forensics.sh: dispatching jobs to runner.sh"
+# ── Execute Pass 1 ───────────────────────────────────────────────────────
+log_info "forensics.sh: dispatching pass 1 jobs to runner.sh"
 bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS"
 EXIT_CODE=$?
 
-log_info "forensics.sh: runner finished with exit code ${EXIT_CODE}"
+# ── TASK-FORENSICS-002: Carving & Extraction ─────────────────────────────
+# "Runs only if TASK-FORENSICS-001 didn't already fully account for the file's contents"
+# We check if binwalk extracted anything into $EXTRACT_DIR.
+BINWALK_OUTDIR=$(find "$EXTRACT_DIR" -mindepth 1 -maxdepth 1 -type d -name "*.extracted" 2>/dev/null | head -n 1)
+
+CARVE=1
+if [[ -n "$BINWALK_OUTDIR" ]]; then
+    # Check if there are any actual files inside the extracted dir
+    if find "$BINWALK_OUTDIR" -mindepth 1 -type f 2>/dev/null | grep -q .; then
+        log_info "forensics.sh: binwalk successfully extracted files. Skipping redundant carving (foremost/scalpel)."
+        CARVE=0
+    fi
+fi
+
+JOBS2=$(mktemp)
+trap 'rm -f "$JOBS" "$JOBS2"' EXIT
+
+if [[ "$CARVE" -eq 1 ]]; then
+    mkdir -p "${LOOT_DIR}/foremost" "${LOOT_DIR}/scalpel"
+    cat <<EOF2 >> "$JOBS2"
+300	should	${LOOT_DIR}/foremost.out	foremost -i "$(printf '%q' "$CHALLENGE")" -o "$(printf '%q' "${LOOT_DIR}/foremost")" -T
+300	should	${LOOT_DIR}/scalpel.out	scalpel "$(printf '%q' "$CHALLENGE")" -o "$(printf '%q' "${LOOT_DIR}/scalpel")"
+EOF2
+fi
+
+# bulk_extractor (always run, it finds emails/urls/keys, which binwalk doesn't)
+mkdir -p "${LOOT_DIR}/bulk_extractor"
+cat <<EOF2 >> "$JOBS2"
+300	should	${LOOT_DIR}/bulk_extractor_raw.out	bulk_extractor -o "$(printf '%q' "${LOOT_DIR}/bulk_extractor")" "$(printf '%q' "$CHALLENGE")"
+EOF2
+
+log_info "forensics.sh: dispatching pass 2 (carving) jobs to runner.sh"
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2"
+EXIT_CODE2=$?
+
+# Summarize bulk_extractor features
+BE_SUMMARY="${LOOT_DIR}/bulk_extractor.out"
+echo "=== bulk_extractor feature summary ===" > "$BE_SUMMARY"
+if [[ -d "${LOOT_DIR}/bulk_extractor" ]]; then
+    find "${LOOT_DIR}/bulk_extractor" -type f -name "*.txt" -size +0c 2>/dev/null | while read -r f; do
+        count=$(grep -c -v "^#" "$f" || true)
+        if [[ "$count" -gt 0 ]]; then
+            printf '%s : %s artifacts\n' "$(basename "$f")" "$count" >> "$BE_SUMMARY"
+        fi
+    done
+fi
+log_info "forensics.sh: bulk_extractor summary → ${BE_SUMMARY}"
+
+log_info "forensics.sh: runner passes finished (exit_1=${EXIT_CODE}, exit_2=${EXIT_CODE2})"
+# Merge exit codes (if any must-tool failed in pass 1, keep it 1)
+[[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
 exit "$EXIT_CODE"
