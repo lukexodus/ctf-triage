@@ -44,7 +44,7 @@ _log_write() {
     local level="$1" colour="$2" msg="$3"
     local ts; ts=$(_ts)
     local caller_source="${BASH_SOURCE[2]:-ctf.sh}"
-    local source_tag; source_tag="$(basename "${caller_source}" .sh)"
+    local source_tag="${LOG_SOURCE:-$(basename "${caller_source}" .sh)}"
 
     # Formatted line for file (no ANSI)
     local plain; plain="$(printf '%-22s  %-7s  [%-12s]  %s' "$ts" "$level" "$source_tag" "$msg")"
