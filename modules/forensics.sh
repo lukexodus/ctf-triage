@@ -121,7 +121,16 @@ if [[ "$DOC_EXIT" -ne 0 && "$DOC_EXIT" -ne 2 ]]; then
     EXIT_CODE=1
 fi
 
-log_info "forensics.sh: runner passes finished (exit_1=${EXIT_CODE}, exit_2=${EXIT_CODE2}, exit_doc=${DOC_EXIT})"
-# Merge exit codes (if any must-tool failed in pass 1 or 2, keep it 1)
+# ── TASK-FORENSICS-004: Disk/Memory Image Triage ─────────────────────────
+log_info "forensics.sh: dispatching pass 4 (image forensics) if applicable"
+IMG_EXIT=0
+bash "${SCRIPT_DIR}/forensics_image.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || IMG_EXIT=$?
+if [[ "$IMG_EXIT" -ne 0 && "$IMG_EXIT" -ne 2 ]]; then
+    # Exiting 2 means cleanly skipped (not an image). Exiting 1 means error.
+    EXIT_CODE=1
+fi
+
+log_info "forensics.sh: runner passes finished (exit_1=${EXIT_CODE}, exit_2=${EXIT_CODE2}, exit_doc=${DOC_EXIT}, exit_img=${IMG_EXIT})"
+# Merge exit codes (if any must-tool failed, keep it 1)
 [[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
 exit "$EXIT_CODE"
