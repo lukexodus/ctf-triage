@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# lib/flaghunt.sh — TASK-CORE-005
+#
+# Background watcher over loot/ that rg-matches every new/changed file
+# against flag-format regexes, and calls decode_chain.py for encoded blobs.
+#
+# Usage:
+#   flaghunt.sh [--loot DIR] [--root DIR] [--interval N] [--once] [--existing]
+#
+#   --loot DIR     loot directory to watch  (default: <project-root>/loot)
+#   --root DIR     project root — home of flags-found.log  (default: auto-detect)
+#   --interval N   poll interval in seconds  (default: 2)
+#   --once         scan existing loot once and exit  (useful for testing)
+#   --existing     on first start-up, also scan files already in loot/
+#
+# Outputs:
+#   <root>/flags-found.log   — one entry per confirmed match, stable rg-able format
+#   <root>/flaghunt.log      — flaghunt's own session log (via logging.sh)
+#
+# Typical invocation from ctf.sh (background):
+#   bash lib/flaghunt.sh --loot "$LOOT_DIR" &
+#   FLAGHUNT_PID=$!
+#   …
+#   kill "$FLAGHUNT_PID"
+#
+# CONTRACT.md §2 — exit 0/1/2 semantics apply to --once mode only.
+# Non-Goals: no cryptographic key search — only reversible encodings (§5).
+
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/logging.sh"
+
+# ── Defaults ─────────────────────────────────────────────────────────────
+PROJECT_ROOT="$(realpath "${SCRIPT_DIR}/..")"
+LOOT_DIR="${PROJECT_ROOT}/loot"
+FLAG_FORMATS_FILE="${PROJECT_ROOT}/config/flag_formats.txt"
+FLAGS_LOG="${PROJECT_ROOT}/flags-found.log"
+DECODE_CHAIN="${SCRIPT_DIR}/decode_chain.py"
+NOTIFY="${SCRIPT_DIR}/notify.sh"
+POLL_INTERVAL=2
+MAX_FILE_SIZE=2097152    # 2 MB — skip larger files in the decode pass
+ONCE=0
+INCLUDE_EXISTING=0
+
+# ── Option parsing ────────────────────────────────────────────────────────
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --loot)      LOOT_DIR="$(realpath "$2")"; shift 2 ;;
+        --root)      PROJECT_ROOT="$(realpath "$2")"
+                     FLAGS_LOG="${PROJECT_ROOT}/flags-found.log"
+                     FLAG_FORMATS_FILE="${PROJECT_ROOT}/config/flag_formats.txt"
+                     shift 2 ;;
+        --interval)  POLL_INTERVAL="$2"; shift 2 ;;
+        --once)      ONCE=1; INCLUDE_EXISTING=1; shift ;;
+        --existing)  INCLUDE_EXISTING=1; shift ;;
+        -*)  printf 'flaghunt.sh: unknown option: %s\n' "$1" >&2; exit 1 ;;
+        *)   LOOT_DIR="$(realpath "$1")"; shift ;;
+    esac
+done
+
+# ── Pre-flight checks ─────────────────────────────────────────────────────
+for _tool in rg python3; do
+    command -v "$_tool" &>/dev/null || {
+        printf 'flaghunt.sh: required tool missing: %s\n' "$_tool" >&2; exit 1
+    }
+done
+
+[[ -f "$FLAG_FORMATS_FILE" ]] || {
+    printf 'flaghunt.sh: flag_formats.txt not found: %s\n' "$FLAG_FORMATS_FILE" >&2
+    exit 1
+}
+[[ -f "$DECODE_CHAIN" ]] || {
+    printf 'flaghunt.sh: decode_chain.py not found: %s\n' "$DECODE_CHAIN" >&2
+    exit 1
+}
+
+mkdir -p "$LOOT_DIR" "$(dirname "$FLAGS_LOG")"
+
+# ── Build rg pattern file (comments stripped) ─────────────────────────────
+# rg -f does not skip comment lines, so we filter them ourselves.
+RG_PATTERNS=$(mktemp)
+grep -v '^\s*#' "$FLAG_FORMATS_FILE" | grep -v '^\s*$' > "$RG_PATTERNS"
+
+# ── Logging ───────────────────────────────────────────────────────────────
+# Write flaghunt's own session log to the project root (not a challenge subdir)
+mkdir -p "${PROJECT_ROOT}"
+_LOG_FILE="${PROJECT_ROOT}/flaghunt.log"
+{
+    printf '# flaghunt.sh session log\n'
+    printf '# started : %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    printf '# host    : %s\n' "$(uname -n)"
+    printf '# pid     : %s\n' "$$"
+    printf '#\n'
+} >> "$_LOG_FILE"
+export LOG_SOURCE="flaghunt"
+
+log_info "flaghunt.sh started | loot=${LOOT_DIR} | interval=${POLL_INTERVAL}s"
+log_info "flags_log   : ${FLAGS_LOG}"
+log_info "flag_formats: ${FLAG_FORMATS_FILE}"
+
+# ── Deduplication: avoid repeat alerts for the same (file, match) ─────────
+declare -A _SEEN_MATCHES
+
+# ── log_match: record a confirmed flag hit ────────────────────────────────
+log_match() {
+    local file="$1" match_text="$2" method="$3"
+    local ts; ts=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+
+    # Derive challenge name: first component of the path under loot/
+    local rel="${file#"${LOOT_DIR}/"}"
+    local challenge="${rel%%/*}"
+    [[ -z "$challenge" || "$challenge" == "$rel" ]] \
+        && challenge="$(basename "$(dirname "$file")")"
+
+    # Trim very long matches to keep the log readable
+    local match_trimmed="${match_text:0:200}"
+    local dedup_key="${file}:${match_trimmed}"
+
+    # One alert per (file, match) pair for the lifetime of this process
+    [[ -n "${_SEEN_MATCHES[$dedup_key]:-}" ]] && return
+    _SEEN_MATCHES["$dedup_key"]=1
+
+    # stable, rg-able format:  [TS]  challenge=...  file=...  match=...  via=...
+    local entry="[${ts}]  challenge=${challenge}  file=${file}  match=${match_trimmed}  via=${method}"
+
+    printf '%s\n' "$entry" | tee -a "$FLAGS_LOG"
+    log_success "FLAG FOUND via ${method}: ${match_trimmed}  (${file})"
+
+    if [[ -x "$NOTIFY" ]]; then
+        bash "$NOTIFY" "flag" "FLAG [${challenge}]: ${match_trimmed}" &>/dev/null &
+    fi
+}
+
+# ── Extension skip list ───────────────────────────────────────────────────
+_skip_file() {
+    local f="$1"
+    # Never scan our own output files
+    [[ "$f" == "$FLAGS_LOG"                 ]] && return 0
+    [[ "$f" == "${PROJECT_ROOT}/flaghunt.log" ]] && return 0
+    case "$f" in
+        */session.log|*/runner_joblog.txt)           return 0 ;;
+        *.png|*.jpg|*.jpeg|*.gif|*.bmp)              return 0 ;;
+        *.mp3|*.mp4|*.wav|*.avi|*.ogg)               return 0 ;;
+        *.gz|*.zip|*.tar|*.7z|*.rar|*.xz)            return 0 ;;
+        *.pyc|*.o|*.so|*.dll|*.exe)                  return 0 ;;
+    esac
+    return 1
+}
+
+# ── check_file: rg pass → optional decode-chain pass ─────────────────────
+check_file() {
+    local file="$1"
+
+    [[ -f "$file" && -r "$file" ]] || return
+    _skip_file "$file"            && return
+
+    local size
+    size=$(stat -c%s "$file" 2>/dev/null || stat -f%z "$file" 2>/dev/null || echo 0)
+    [[ "$size" -gt "$MAX_FILE_SIZE" ]] && return
+
+    # ── Direct rg pass ────────────────────────────────────────────────
+    local raw_matches
+    if raw_matches=$(rg --no-heading --color=never -f "$RG_PATTERNS" -- "$file" 2>/dev/null); then
+        while IFS= read -r m; do
+            [[ -n "$m" ]] && log_match "$file" "$m" "direct"
+        done <<< "$raw_matches"
+        return   # direct hit → no need to run decode pass
+    fi
+
+    # ── Decode-chain pass ─────────────────────────────────────────────
+    # decode_chain.py exits 0 if it applied at least one layer of decoding;
+    # exits 1 if the input was already plaintext / no encoding detected.
+    local dc_stderr; dc_stderr=$(mktemp)
+    local decoded_content decode_chain_applied=0
+    if decoded_content=$(python3 "$DECODE_CHAIN" --extract -- "$file" 2>"$dc_stderr"); then
+        decode_chain_applied=1
+    fi
+
+    local chain_label
+    chain_label=$(grep -m1 '^decode_chain:' "$dc_stderr" 2>/dev/null \
+                  | sed 's/^decode_chain: //' || true)
+    rm -f "$dc_stderr"
+
+    if [[ "$decode_chain_applied" -eq 1 && -n "$decoded_content" ]]; then
+        local decoded_matches
+        if decoded_matches=$(printf '%s' "$decoded_content" \
+            | rg --no-heading --color=never -f "$RG_PATTERNS" - 2>/dev/null); then
+            while IFS= read -r m; do
+                [[ -n "$m" ]] && log_match "$file" "$m" "decoded:${chain_label:-?}"
+            done <<< "$decoded_matches"
+        fi
+    fi
+}
+
+# ── Sentinel: tracks the end-of-last-cycle time for find -newer ──────────
+SENTINEL=$(mktemp)
+trap 'rm -f "$SENTINEL" "$RG_PATTERNS"; log_info "flaghunt.sh stopped (pid=$$)."' \
+    EXIT INT TERM
+
+if [[ "$INCLUDE_EXISTING" -eq 1 ]]; then
+    # Epoch → find will return ALL existing files on first scan
+    touch -t "197001010000.01" "$SENTINEL"
+    log_info "flaghunt.sh: --existing set — will scan all current loot files first"
+else
+    # "now" → only catch files created/changed AFTER this point
+    touch "$SENTINEL"
+fi
+
+# ── Main: --once mode ─────────────────────────────────────────────────────
+if [[ "$ONCE" -eq 1 ]]; then
+    log_info "flaghunt.sh: --once scan of ${LOOT_DIR}…"
+    while IFS= read -r -d '' f; do
+        check_file "$f"
+    done < <(find "$LOOT_DIR" -newer "$SENTINEL" -type f -print0 2>/dev/null)
+    log_info "flaghunt.sh: --once scan complete."
+    exit 0
+fi
+
+# ── Main: background watch loop ───────────────────────────────────────────
+log_info "flaghunt.sh: watch loop running (interval=${POLL_INTERVAL}s) — send SIGTERM to stop."
+
+while true; do
+    NEXT=$(mktemp)   # mtime = "now"; becomes the sentinel for the next cycle
+
+    while IFS= read -r -d '' f; do
+        check_file "$f"
+    done < <(find "$LOOT_DIR" -newer "$SENTINEL" -type f -print0 2>/dev/null)
+
+    mv "$NEXT" "$SENTINEL"
+    sleep "$POLL_INTERVAL"
+done

@@ -1,36 +1,40 @@
 #!/usr/bin/env bash
-# lib/notify.sh — TASK-CORE-006 stub
+# lib/notify.sh — TASK-CORE-006
 #
-# Fires notify-send on flag matches or module exit 1.
-# Full implementation is TASK-CORE-006 (adds optional webhook POST).
+# Sends desktop notifications and optional webhooks on flag matches
+# or module execution errors.
 #
-# Usage: bash lib/notify.sh <event-type> <message>
-#   event-type: "flag" | "error"
+# Usage:
+#   notify.sh <event_type> <message>
 #
-# CONTRACT.md §6: no-ops silently if notify-send not available.
+#   event_type : e.g., "flag", "error"
+#   message    : the notification text
+#
+# Environment:
+#   WEBHOOK_URL : (optional) Discord/Slack compatible webhook URL.
+#                 Payload format uses standard {"content": "..."} syntax.
 
-EVENT="${1:-info}"
+set -euo pipefail
+
+EVENT_TYPE="${1:-info}"
 MESSAGE="${2:-}"
 
-NOTIFY_CONF="$(dirname "${BASH_SOURCE[0]}")/../config/notify.conf"
-[[ -f "$NOTIFY_CONF" ]] && source "$NOTIFY_CONF"
+[[ -z "$MESSAGE" ]] && exit 0
 
-ICON="dialog-information"
-URGENCY="normal"
-case "$EVENT" in
-    flag)  ICON="dialog-warning";     URGENCY="critical" ;;
-    error) ICON="dialog-error";       URGENCY="normal"   ;;
-esac
-
-# Local desktop notification
+# 1. Desktop Notification
 if command -v notify-send &>/dev/null; then
-    notify-send --urgency="$URGENCY" --icon="$ICON" \
-        "ctf-triage" "$MESSAGE" 2>/dev/null || true
+    # -u normal : urgency
+    # -i dialog-information : icon (fallback)
+    notify-send -u normal "CTF Triage: ${EVENT_TYPE}" "${MESSAGE}" || true
 fi
 
-# Optional webhook (TASK-CORE-006 will add Discord/ntfy formatting)
-if [[ -n "${WEBHOOK_URL:-}" ]] && command -v curl &>/dev/null; then
-    curl -sf -X POST "$WEBHOOK_URL" \
-        -H "Content-Type: application/json" \
-        -d "{\"content\": \"[${EVENT}] ${MESSAGE}\"}" &>/dev/null || true
+# 2. Webhook Notification (Optional)
+if [[ -n "${WEBHOOK_URL:-}" ]]; then
+    if command -v curl &>/dev/null && command -v jq &>/dev/null; then
+        # Safely construct JSON payload using jq to prevent injection
+        PAYLOAD=$(jq -n --arg content "**CTF Triage [${EVENT_TYPE}]**: ${MESSAGE}" '{"content": $content}')
+        
+        # Send POST request quietly in the background
+        curl -sS -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$WEBHOOK_URL" >/dev/null || true
+    fi
 fi
