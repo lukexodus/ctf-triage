@@ -3,3 +3,6 @@
 
 loot/
 *.log
+
+lib/__pycache__
+>*
