@@ -1,32 +1,82 @@
 #!/usr/bin/env bash
-# modules/stego.sh — TASK-STEGO-001..004 [STUB]
+# modules/stego.sh — TASK-STEGO-001
 #
-# zsteg + Python bit-plane, stegseek passphrase, audio spectrogram, trailing data
-# Full implementation: TASK-STEGO-001..004
+# Image stego sweep (zsteg + Python supplement)
 #
 # Usage (per CONTRACT.md §2):
 #   stego.sh <challenge> <loot_dir> [flag_prefix]
 #
-# Exit: 0 ok | 1 error | 2 skipped
+# Outputs: $2/zsteg.out, $2/stego_lsb.out
+# Exit: 0 ok | 1 error | 2 skipped (not an image)
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../lib/logging.sh"
 
-CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
-LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
+CHALLENGE="${1:?Usage: stego.sh <challenge> <loot_dir>}"
+LOOT_DIR="${2:?Usage: stego.sh <challenge> <loot_dir>}"
 FLAG_PREFIX="${3:-}"
 
+if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
+    log_warn "stego.sh: ${CHALLENGE} is not a valid file (exit 2)"
+    exit 2
+fi
+
+MIME=$(file -b -i "$CHALLENGE" | cut -d';' -f1 || true)
+IS_PNG_BMP=0
+
+if [[ "$MIME" == "image/png" || "$MIME" == "image/bmp" || "$MIME" == "image/x-ms-bmp" ]]; then
+    IS_PNG_BMP=1
+else
+    # Fallback to magic bytes / file output
+    FILE_SIG=$(file -b "$CHALLENGE" | tr '[:upper:]' '[:lower:]' || true)
+    if [[ "$FILE_SIG" == *"png image"* || "$FILE_SIG" == *"pc bitmap"* ]]; then
+        IS_PNG_BMP=1
+    fi
+fi
+
+if [[ $IS_PNG_BMP -eq 0 ]]; then
+    log_info "stego.sh: file is not PNG or BMP (MIME: ${MIME:-unknown}). Exiting 2 (skipped)."
+    exit 2
+fi
+
 mkdir -p "$LOOT_DIR"
+JOBS1=$(mktemp)
+JOBS2=$(mktemp)
+trap 'rm -f "$JOBS1" "$JOBS2"' EXIT
 
-STUB_OUT="${LOOT_DIR}/stego_stub.out"
-{
-    printf '[STUB] %s — not yet implemented (%s)\n' "stego.sh" "TASK-STEGO-001..004"
-    printf 'challenge  : %s\n' "$CHALLENGE"
-    printf 'loot_dir   : %s\n' "$LOOT_DIR"
-    printf 'flag_prefix: %s\n' "$FLAG_PREFIX"
-    printf 'timestamp  : %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-} > "$STUB_OUT"
+log_info "stego.sh: Detected PNG/BMP format. Queueing zsteg."
+# Pass 1: zsteg (fast, battle-tested)
+cat <<EOF > "$JOBS1"
+300	must	${LOOT_DIR}/zsteg.out	zsteg --all "$(printf '%q' "$CHALLENGE")"
+EOF
 
-log_warn "[stub] stego.sh — TASK-STEGO-001..004 not yet implemented. Output: ${STUB_OUT}"
-exit 0
+log_info "stego.sh: dispatching pass 1 (zsteg) to runner.sh"
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS1"
+EXIT_CODE=$?
+
+# Pass 2: Python supplement (stego_lsb.py)
+# Runs conditionally. If zsteg found the exact flag prefix, we can skip it.
+SKIP_SUPPLEMENT=0
+if [[ -n "$FLAG_PREFIX" && -f "${LOOT_DIR}/zsteg.out" ]]; then
+    if grep -q -i -F "$FLAG_PREFIX" "${LOOT_DIR}/zsteg.out"; then
+        log_success "stego.sh: zsteg found the flag prefix '${FLAG_PREFIX}'! Skipping Python supplement."
+        SKIP_SUPPLEMENT=1
+    fi
+fi
+
+if [[ $SKIP_SUPPLEMENT -eq 0 ]]; then
+    log_info "stego.sh: zsteg did not find the flag prefix. Queueing stego_lsb.py."
+    cat <<EOF > "$JOBS2"
+300	should	${LOOT_DIR}/stego_lsb.out	python3 "${SCRIPT_DIR}/../lib/stego_lsb.py" "$(printf '%q' "$CHALLENGE")"
+EOF
+    
+    log_info "stego.sh: dispatching pass 2 (stego_lsb.py) to runner.sh"
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2"
+    EXIT_CODE2=$?
+    
+    [[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
+fi
+
+log_info "stego.sh: finished (exit=${EXIT_CODE})"
+exit "$EXIT_CODE"
