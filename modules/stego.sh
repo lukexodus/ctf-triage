@@ -22,6 +22,7 @@ if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     exit 2
 fi
 
+EXIT_CODE=0
 MIME=$(file -b -i "$CHALLENGE" | cut -d';' -f1 || true)
 IS_PNG_BMP=0
 
@@ -35,17 +36,13 @@ else
     fi
 fi
 
-if [[ $IS_PNG_BMP -eq 0 ]]; then
-    log_info "stego.sh: file is not PNG or BMP (MIME: ${MIME:-unknown}). Exiting 2 (skipped)."
-    exit 2
-fi
+if [[ $IS_PNG_BMP -eq 1 ]]; then
+    mkdir -p "$LOOT_DIR"
+    JOBS1=$(mktemp)
+    JOBS2=$(mktemp)
+    trap 'rm -f "$JOBS1" "$JOBS2"' EXIT
 
-mkdir -p "$LOOT_DIR"
-JOBS1=$(mktemp)
-JOBS2=$(mktemp)
-trap 'rm -f "$JOBS1" "$JOBS2"' EXIT
-
-log_info "stego.sh: Detected PNG/BMP format. Queueing zsteg."
+    log_info "stego.sh: Detected PNG/BMP format. Queueing zsteg."
 # Pass 1: zsteg (fast, battle-tested)
 cat <<EOF > "$JOBS1"
 300	must	${LOOT_DIR}/zsteg.out	zsteg --all "$(printf '%q' "$CHALLENGE")"
@@ -65,17 +62,35 @@ if [[ -n "$FLAG_PREFIX" && -f "${LOOT_DIR}/zsteg.out" ]]; then
     fi
 fi
 
-if [[ $SKIP_SUPPLEMENT -eq 0 ]]; then
-    log_info "stego.sh: zsteg did not find the flag prefix. Queueing stego_lsb.py."
-    cat <<EOF > "$JOBS2"
+    if [[ $SKIP_SUPPLEMENT -eq 0 ]]; then
+        log_info "stego.sh: zsteg did not find the flag prefix. Queueing stego_lsb.py."
+        cat <<EOF > "$JOBS2"
 300	should	${LOOT_DIR}/stego_lsb.out	python3 "${SCRIPT_DIR}/../lib/stego_lsb.py" "$(printf '%q' "$CHALLENGE")"
 EOF
-    
-    log_info "stego.sh: dispatching pass 2 (stego_lsb.py) to runner.sh"
-    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2"
-    EXIT_CODE2=$?
-    
-    [[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
+        
+        log_info "stego.sh: dispatching pass 2 (stego_lsb.py) to runner.sh"
+        bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2"
+        EXIT_CODE2=$?
+        
+        [[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
+    fi
+else
+    log_info "stego.sh: file is not PNG or BMP (MIME: ${MIME:-unknown}). Skipping zsteg pass."
+fi
+
+# ── TASK-STEGO-002: Steghide/Stegseek Passphrase Triage ───────────────────
+log_info "stego.sh: dispatching pass 3 (steghide triage) if applicable"
+STEG_EXIT=0
+bash "${SCRIPT_DIR}/stego_steghide.sh" "$CHALLENGE" "$LOOT_DIR" || STEG_EXIT=$?
+
+if [[ "$STEG_EXIT" -ne 0 && "$STEG_EXIT" -ne 2 ]]; then
+    EXIT_CODE=1
+fi
+
+# If neither pass applied, return 2 (skipped overall)
+if [[ $IS_PNG_BMP -eq 0 && "$STEG_EXIT" -eq 2 ]]; then
+    log_info "stego.sh: File matched no known stego formats. Exiting 2 (skipped overall)."
+    exit 2
 fi
 
 log_info "stego.sh: finished (exit=${EXIT_CODE})"
