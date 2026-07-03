@@ -1,0 +1,6 @@
+# flag_formats.txt — CONTRACT.md §4
+# One regex per line. [Inference] Placeholder using the common name{...} CTF convention.
+# Swap for the real hack4gov format at competition start.
+hack4gov\{[A-Za-z0-9_\-]{4,}\}
+flag\{[A-Za-z0-9_\-]{4,}\}
+ctf\{[A-Za-z0-9_\-]{4,}\}
