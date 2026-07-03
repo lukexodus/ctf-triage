@@ -54,16 +54,37 @@ if [[ $EXIT_CODE -eq 0 ]]; then
     } > "$OUT_FILE"
     
     log_success "crypto.sh: Auto-decode chain successful. Output: ${OUT_FILE}"
+    DECODE_EXIT=0
 elif [[ $EXIT_CODE -eq 1 ]]; then
     # No decoding possible
     log_info "crypto.sh: No reversible encodings detected (exit 2)"
-    rm -f "$TMP_ERR" "$TMP_OUT"
-    exit 2
+    DECODE_EXIT=2
 else
     log_warn "crypto.sh: Error running decode chain (exit $EXIT_CODE)"
-    rm -f "$TMP_ERR" "$TMP_OUT"
-    exit 1
+    DECODE_EXIT=1
 fi
 
 rm -f "$TMP_ERR" "$TMP_OUT"
-exit 0
+
+# ── TASK-CRYPTO-002: Classical Cipher Sweep ─────────────────────────
+log_info "crypto.sh: Trying classical cipher sweep (TASK-CRYPTO-002)"
+CLASSICAL_OUT="${LOOT_DIR}/classical_cipher.out"
+
+set +e
+python3 "${SCRIPT_DIR}/../lib/classical_cipher.py" "$CHALLENGE" "$CLASSICAL_OUT"
+CLASSICAL_EXIT=$?
+set -e
+
+if [[ $CLASSICAL_EXIT -eq 0 ]]; then
+    log_success "crypto.sh: Classical cipher sweep complete. Output: ${CLASSICAL_OUT}"
+else
+    log_warn "crypto.sh: Classical cipher sweep failed (exit $CLASSICAL_EXIT)"
+fi
+
+if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 ]]; then
+    exit 1
+elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 ]]; then
+    exit 0
+else
+    exit 2
+fi
