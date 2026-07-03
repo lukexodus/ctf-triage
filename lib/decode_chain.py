@@ -152,14 +152,88 @@ def _try_zlib(data: bytes) -> Optional[bytes]:
 
 # Decoder order: binary formats first so they don't get misidentified as text.
 # rot13 is intentionally absent — see module docstring.
+
+def _try_base85(data: bytes) -> Optional[bytes]:
+    text = data.decode("ascii", errors="ignore").strip().replace("\n", "").replace(" ", "")
+    if not text:
+        return None
+    try:
+        if text.startswith("<~") and text.endswith("~>"):
+            return base64.a85decode(text)
+        return base64.b85decode(text)
+    except Exception:
+        try:
+            return base64.a85decode(text)
+        except Exception:
+            return None
+
+def _try_base58(data: bytes) -> Optional[bytes]:
+    B58_ALPHABET = b'123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+    try:
+        s = data.decode("ascii").strip().replace("\n", "").replace(" ", "").encode('ascii')
+    except Exception:
+        return None
+        
+    if not s or not all(c in B58_ALPHABET for c in s):
+        return None
+    
+    n = 0
+    for c in s:
+        n = n * 58 + B58_ALPHABET.index(c)
+        
+    res = bytearray()
+    while n > 0:
+        res.append(n % 256)
+        n //= 256
+    res.reverse()
+    
+    for c in s:
+        if c == B58_ALPHABET[0]:
+            res.insert(0, 0)
+        else:
+            break
+    return bytes(res)
+
+def _try_rot(data: bytes, flag_prefix: str = None) -> Optional[bytes]:
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+        
+    for i in range(1, 26):
+        res = []
+        for c in text:
+            if 'a' <= c <= 'z':
+                res.append(chr(((ord(c) - ord('a') + i) % 26) + ord('a')))
+            elif 'A' <= c <= 'Z':
+                res.append(chr(((ord(c) - ord('A') + i) % 26) + ord('A')))
+            else:
+                res.append(c)
+        rtext = "".join(res)
+        
+        # Heuristics for success
+        if flag_prefix and flag_prefix.lower() in rtext.lower():
+            return rtext.encode("ascii")
+        
+        # Simple english word check
+        words = [" the ", " and ", " of ", " to ", " in ", " you ", " that ", " flag "]
+        matches = sum(1 for w in words if w in rtext.lower())
+        if matches >= 2:
+            return rtext.encode("ascii")
+            
+    return None
+
 DECODERS = [
     ("gzip",       _try_gzip),
     ("zlib",       _try_zlib),
+    ("base85",     _try_base85),
     ("base64",     _try_base64),
     ("base64url",  _try_base64_url),
+    ("base58",     _try_base58),
     ("base32",     _try_base32),
     ("hex",        _try_hex),
     ("url",        _try_url),
+    ("rot",        _try_rot),
 ]
 
 # Binary-output decoders that may produce non-text intermediate results
@@ -172,9 +246,10 @@ def decode_chain(
     data: bytes,
     max_depth: int = DEFAULT_MAX_DEPTH,
     min_printable: float = DEFAULT_MIN_PRINTABLE,
+    flag_prefix: Optional[str] = None,
     _depth: int = 0,
     _chain: Optional[list] = None,
-) -> tuple:
+) -> tuple[bytes, list[str]]:
     """
     Recursively apply decoders until no further decoding is possible.
 
@@ -189,7 +264,10 @@ def decode_chain(
 
     for name, fn in DECODERS:
         try:
-            result = fn(data)  # type: ignore[operator]
+            if name == "rot":
+                result = fn(data, flag_prefix)  # type: ignore[operator]
+            else:
+                result = fn(data)  # type: ignore[operator]
         except Exception:
             continue
 
@@ -203,7 +281,7 @@ def decode_chain(
 
         # Recursively try to decode the result further
         deeper, deeper_chain = decode_chain(
-            result, max_depth, min_printable, _depth + 1, _chain + [name]
+            result, max_depth, min_printable, flag_prefix, _depth + 1, _chain + [name]
         )
         return deeper, deeper_chain
 
@@ -231,6 +309,10 @@ def main() -> int:
         help=f"Max decode recursion depth (default: {DEFAULT_MAX_DEPTH})",
     )
     parser.add_argument(
+        "--flag-prefix", type=str, default=None, metavar="PREFIX",
+        help="Optional flag prefix to aid rot heuristics",
+    )
+    parser.add_argument(
         "--min-printable", type=float, default=DEFAULT_MIN_PRINTABLE, metavar="F",
         help=f"Min printable-ASCII fraction to accept a decode (default: {DEFAULT_MIN_PRINTABLE})",
     )
@@ -256,7 +338,12 @@ def main() -> int:
 
     # ── Run the chain ─────────────────────────────────────────────────
     # Try the whole file first
-    decoded, chain = decode_chain(data, args.max_depth, args.min_printable)
+    decoded, chain = decode_chain(
+        data, 
+        max_depth=args.max_depth, 
+        min_printable=args.min_printable, 
+        flag_prefix=args.flag_prefix
+    )
     results = []
     
     if chain:
@@ -268,7 +355,12 @@ def main() -> int:
             # Skip if it's the exact same as the whole file
             if token == data:
                 continue
-            tok_dec, tok_chain = decode_chain(token, args.max_depth, args.min_printable)
+            tok_dec, tok_chain = decode_chain(
+                token, 
+                max_depth=args.max_depth, 
+                min_printable=args.min_printable, 
+                flag_prefix=args.flag_prefix
+            )
             if tok_chain:
                 results.append((tok_dec, tok_chain))
 
