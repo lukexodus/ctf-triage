@@ -7,6 +7,32 @@
 
 ---
 
+## Table of Contents
+
+- [L36–L152] Phase 1 — Core Backbone — Core infrastructure tasks defining the dependency check, orchestrator, universal triage, process parallelization, logging, flag watcher, and notification scripts.
+  - [L38–L51] TASK-SETUP-001 — Dependency bootstrap & check — Validates CLI tool availability and versions, producing a bootstrap report to resolve unverified package manager dependencies.
+  - [L52–L65] TASK-CORE-001 — ctf.sh orchestrator — Main interactive CLI entry point dispatching category choices to specific modules via fzf selections.
+  - [L66–L79] TASK-CORE-002 — identify.sh — Fast universal triage script running basic type, exif, binwalk scans, and hash checks on files.
+  - [L80–L93] TASK-CORE-003 — runner.sh — Shared library executing sub-tool processes in parallel with timeouts and aggregated exit statuses.
+  - [L94–L107] TASK-CORE-004 — logging.sh — Timestamped logger writing module operations to stdout and session log files for post-run greppability.
+  - [L108–L121] TASK-CORE-005 — flaghunt.sh — Background watcher polling loot directories to regex-match flag patterns, calling recursive decoding for encodings.
+  - [L122–L135] TASK-CORE-006 — notify.sh — Sends desktop notifications and optional webhooks on flag matches or module execution errors.
+  - [L136–L152] TASK-CORE-007 — Cross-category lead scoring *(added v0.3)* — Aggregates and ranks triage, fuzzing, and symbolic execution results into a prioritized list of findings.
+- [L153–L212] Phase 2 — Forensics — Signature carving, file extraction, PDF/Office document analysis, and Sleuthkit/Volatility3 disk and memory image triage.
+- [L213–L272] Phase 3 — Steganography — Zsteg and Python bit-plane tools, stegseek passphrase brute-forcing, audio spectrogram rendering, and trailing data analysis.
+- [L273–L346] Phase 4 — Cryptography — Recursive encoding decoder, Vigenere/classical cipher scoring solvers, RsaCtfTool weak-key attacks, xortool multi-key XOR, and JWT/hash cracking.
+- [L347–L407] Phase 5 — Reverse Engineering — UPX/packer identification, headless Radare2 disassembly dumps, runnability-checked strace/ltrace dynamic tracing, and time-boxed background fuzzing passes.
+- [L408–L468] Phase 6 — Binary Exploitation — Checksec protections, Libc matching/patching, one_gadget enumeration, pwntools skeleton scaffolding, and angr symbolic execution reachability reporting.
+- [L469–L516] Phase 7 — Machine Exploitation — Target-scoped Nmap service scans, Searchsploit local CVE correlation, and rate-limited default credential checks.
+- [L517–L590] Phase 8 — Web Exploitation — Whatweb technology fingerprinting, Ffuf path enumeration, Nikto/Wpscan vulnerability scanning, exposed .git/backup extraction, and parameter mapping.
+- [L591–L636] Phase 9 — Network Traffic Analysis — Tshark protocol/conversation stats, automatic object/credential extraction, and optional Zeek structured connection logging.
+- [L637–L682] Phase 10 — OSINT — Exiftool metadata map links, Crt.sh certificate transparency lookups, and username search correlation leads.
+- [L683–L728] Phase 11 — Misc — Recursive encoding fallback sweeps, shared web/git artifact checklist checks, and Zbarimg/esolang heuristic detection.
+- [L729–L742] Open items for sign-off — Design decisions, assumptions on categories, tool confirmations, and priority tiers requiring manual review.
+
+---
+
+
 ## Phase 1 — Core Backbone
 
 ### TASK-SETUP-001 — Dependency bootstrap & check

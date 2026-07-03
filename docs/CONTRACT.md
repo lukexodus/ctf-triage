@@ -4,6 +4,23 @@
 **Companion doc:** `MASTER-TASKLIST.md`
 **Scope:** hack4gov regionals prep — jeopardy CTF, solo use, full internet access assumed available on the competition machine (both stated directly by the user, not inferred).
 
+## Table of Contents
+
+- [L24–L37] 0. How to read this document (and the task list) — Document reading conventions, inference/unverified assumptions, and host/service-level definition of machine exploitation.
+- [L38–L79] 1. Directory layout — Directory tree structure of the ctf-triage project and its modules, libraries, config files, and challenge loot.
+- [L80–L100] 2. Module interface contract — Input arguments ($1/$2/$3), output files, and exit status code rules for all modules and scripts.
+- [L101–L104] 3. Task ID scheme — Task ID naming format (TASK-MODULE-NNN) and the rule forbidding ID reuse after finalization.
+- [L105–L118] 4. Config schemas — Regex format file for flag hunting and configuration fields for optional webhook notifications.
+- [L119–L133] 5. Language choice per component — Language selection (bash vs Python) reasoning for each module and external CLI tool wraps.
+- [L134–L137] 6. Notification — Execution triggers (flag matches or exit 1) and delivery methods for local and webhook alerts.
+- [L138–L143] 7. Priority tiers (used throughout MASTER-TASKLIST.md) — Definitions of the Must-have, Should-have, and Stretch priority levels used across the task list.
+- [L144–L149] 8. Python component packaging — Dependency requirements (stdlib vs external pip/pacman packages) for Pillow and angr components.
+- [L150–L158] 9. Scope boundary: lead-generation only (added v0.3) — In-scope fuzzing/symbex crash reporting rules and a strict prohibition on automated exploit generation.
+- [L159–L173] 10. Recommended model per task (added v0.4) — Heuristic rubric mapping task complexity/stakes tiers to Gemini, Sonnet, and Opus model recommendations.
+
+---
+
+
 ## 0. How to read this document (and the task list)
 
 Everything in this pair of documents is one of two things:
