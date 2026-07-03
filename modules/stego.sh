@@ -87,8 +87,17 @@ if [[ "$STEG_EXIT" -ne 0 && "$STEG_EXIT" -ne 2 ]]; then
     EXIT_CODE=1
 fi
 
-# If neither pass applied, return 2 (skipped overall)
-if [[ $IS_PNG_BMP -eq 0 && "$STEG_EXIT" -eq 2 ]]; then
+# ── TASK-STEGO-003: Audio Stego Checks ──────────────────────────────
+log_info "stego.sh: dispatching pass 4 (audio checks) if applicable"
+AUDIO_EXIT=0
+bash "${SCRIPT_DIR}/stego_audio.sh" "$CHALLENGE" "$LOOT_DIR" || AUDIO_EXIT=$?
+
+if [[ "$AUDIO_EXIT" -ne 0 && "$AUDIO_EXIT" -ne 2 ]]; then
+    EXIT_CODE=1
+fi
+
+# If no pass applied, return 2 (skipped overall)
+if [[ $IS_PNG_BMP -eq 0 && "$STEG_EXIT" -eq 2 && "$AUDIO_EXIT" -eq 2 ]]; then
     log_info "stego.sh: File matched no known stego formats. Exiting 2 (skipped overall)."
     exit 2
 fi
