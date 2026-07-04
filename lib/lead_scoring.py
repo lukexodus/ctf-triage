@@ -96,23 +96,46 @@ def parse_fuzz_summary(filepath: str) -> List[Dict[str, Any]]:
 
 def parse_symbex_report(filepath: str) -> List[Dict[str, Any]]:
     """
-    Parses symbex_report.out.
-    Expected format: 
-    [REACHABLE] target_addr with constraints...
+    Parses symbex_report.out (TASK-PWN-004 / lib/symbex.py).
+
+    Recognised tags (emitted by lib/symbex.py):
+      [REACHABLE_SOLVED]   — path reached AND angr produced a concrete stdin input
+      [REACHABLE_UNSOLVED] — path reached but constraints could not be fully solved
+      [REACHABLE]          — legacy tag (treated as SOLVED for backwards compatibility)
+
+    TASK-PWN-004 AC: these two cases must be distinguished, not collapsed.
+    SOLVED scores higher because a concrete input is immediately actionable.
     """
     leads = []
     if not os.path.exists(filepath):
         return leads
-        
+
     with open(filepath, 'rb') as f:
         for line in f:
-            if b'[REACHABLE]' in line or b'found path' in line.lower():
-                line_str = line.decode('utf-8', errors='ignore').strip()
+            line_lower = line.lower()
+            line_str   = line.decode('utf-8', errors='ignore').strip()
+
+            if b'[reachable_solved]' in line_lower or (
+                b'[reachable]' in line_lower and b'[reachable_unsolved]' not in line_lower
+            ):
                 leads.append({
                     "source": "symbex_report",
                     "content": line_str,
                     "score": WEIGHTS["symbex_reachable"],
-                    "reason": "Symbolic execution found a satisfiable path to a target state"
+                    "reason": (
+                        "Symbolic execution reached target state AND produced a "
+                        "concrete stdin input — immediately testable"
+                    ),
+                })
+            elif b'[reachable_unsolved]' in line_lower or b'found path' in line_lower:
+                leads.append({
+                    "source": "symbex_report",
+                    "content": line_str,
+                    "score": WEIGHTS["symbex_reachable"] // 2,   # 50 — path found, no concrete input
+                    "reason": (
+                        "Symbolic execution reached target state but could not "
+                        "fully solve path constraints — manual review needed"
+                    ),
                 })
     return leads
 
