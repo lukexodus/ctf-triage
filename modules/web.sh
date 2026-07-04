@@ -1,32 +1,51 @@
 #!/usr/bin/env bash
-# modules/web.sh — TASK-WEB-001..005 [STUB]
+# modules/web.sh — TASK-WEB-001..005
 #
-# whatweb, ffuf, nikto/wpscan, .git/backup disclosure, parameter report
-# Full implementation: TASK-WEB-001..005
+# Web-challenge triage dispatcher.
+# Sub-modules run sequentially: fingerprint first, then scanners that
+# build on what the fingerprint found.
 #
 # Usage (per CONTRACT.md §2):
-#   web.sh <challenge> <loot_dir> [flag_prefix]
+#   web.sh <url> <loot_dir> [flag_prefix]
 #
-# Exit: 0 ok | 1 error | 2 skipped
+# Exit: 0 ok | 1 must-tool failed | 2 all skipped
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../lib/logging.sh"
 
-CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
-LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
+URL="${1:?Usage: $0 <url> <loot_dir> [flag_prefix]}"
+LOOT_DIR="${2:?Usage: $0 <url> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
 
 mkdir -p "$LOOT_DIR"
 
-STUB_OUT="${LOOT_DIR}/web_stub.out"
-{
-    printf '[STUB] %s — not yet implemented (%s)\n' "web.sh" "TASK-WEB-001..005"
-    printf 'challenge  : %s\n' "$CHALLENGE"
-    printf 'loot_dir   : %s\n' "$LOOT_DIR"
-    printf 'flag_prefix: %s\n' "$FLAG_PREFIX"
-    printf 'timestamp  : %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-} > "$STUB_OUT"
+log_info "web.sh: starting web triage on $URL"
 
-log_warn "[stub] web.sh — TASK-WEB-001..005 not yet implemented. Output: ${STUB_OUT}"
-exit 0
+batch_exit=0
+
+_run() {
+    local label="$1"
+    local priority="$2"
+    local script="$3"
+    local ec=0
+    bash "$script" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" || ec=$?
+    case "$ec" in
+        0|2) : ;;   # ok or skipped — continue
+        *)
+            log_error "web.sh: $label exited $ec"
+            [[ "$priority" == "must" ]] && batch_exit=1
+            ;;
+    esac
+    return 0
+}
+
+_run "TASK-WEB-001 fingerprint+headers" should  "${SCRIPT_DIR}/web_fingerprint.sh"
+# TASK-WEB-002..005 stubs — dispatched here once implemented
+for stub in web_fuzz web_vuln web_hidden web_params; do
+    [[ -x "${SCRIPT_DIR}/${stub}.sh" ]] && \
+        _run "$stub" stretch "${SCRIPT_DIR}/${stub}.sh" || true
+done
+
+log_info "web.sh: done — exit ${batch_exit}"
+exit "$batch_exit"
