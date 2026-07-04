@@ -1,0 +1,26 @@
+# config/wordlists/default_creds.txt
+#
+# Curated default-credential list for TASK-MACHINE-003.
+# Format: username:password  (one pair per line, # = comment)
+#
+# Hard cap enforced by machine_creds.sh: MAX_CREDS_PER_SERVICE=10
+# These are well-documented factory defaults and CTF-convention choices only.
+# This is NOT a bruteforce wordlist — intentionally tiny.
+#
+# ── Universal CTF conventions ─────────────────────────────────────────────────
+admin:admin
+admin:password
+admin:admin123
+admin:
+root:root
+root:password
+root:toor
+root:
+# ── Common web-app defaults ───────────────────────────────────────────────────
+admin:admin@123
+administrator:administrator
+user:user
+guest:guest
+# ── Flag-themed (lazy CTF setups occasionally use these) ─────────────────────
+ctf:ctf
+flag:flag
