@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# modules/osint.sh — TASK-OSINT-001..003 [STUB]
+# modules/osint.sh — TASK-OSINT-001..004
 #
-# exiftool metadata+GPS, whois/dig/crt.sh, username correlation
-# Full implementation: TASK-OSINT-001..003
+# exiftool metadata+GPS (osint_triage.sh), whois/dig/crt.sh (osint_infra.sh),
+# username correlation (osint_username.sh), Wayback snapshots (osint_wayback.sh)
 #
 # Usage (per CONTRACT.md §2):
 #   osint.sh <challenge> <loot_dir> [flag_prefix]
@@ -54,8 +54,14 @@ _run() {
 
 log_info "osint.sh: starting OSINT triage on $CHALLENGE"
 
-# TASK-OSINT-001..003 not yet implemented, falls through to stub
-_run "TASK-OSINT-001..003 OSINT basics" stretch "${SCRIPT_DIR}/osint_basics.sh"
+# TASK-OSINT-001
+_run "TASK-OSINT-001 exiftool + reverse image search" stretch "${SCRIPT_DIR}/osint_triage.sh"
+
+# TASK-OSINT-002
+_run "TASK-OSINT-002 domain/infra lookups" stretch "${SCRIPT_DIR}/osint_infra.sh"
+
+# TASK-OSINT-003
+_run "TASK-OSINT-003 username correlation" stretch "${SCRIPT_DIR}/osint_username.sh"
 
 # TASK-OSINT-004
 _run "TASK-OSINT-004 Wayback snapshots" stretch "${SCRIPT_DIR}/osint_wayback.sh"

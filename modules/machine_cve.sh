@@ -37,7 +37,7 @@ found_cve=0
 # Extract lines from nmap.out that look like open ports with version info
 # Format: PORT/tcp open SERVICE VERSION
 # Example: 22/tcp open ssh OpenSSH 8.2p1 Ubuntu 4ubuntu0.11
-grep -E '^[0-9]+/[a-z]+\s+open\s+' "$NMAP_OUT" | while read -r port state service desc; do
+while read -r port state service desc; do
     if [[ -z "${desc:-}" ]]; then continue; fi
     
     # Strip everything in parentheses (OS guesses, etc.)
@@ -111,7 +111,7 @@ grep -E '^[0-9]+/[a-z]+\s+open\s+' "$NMAP_OUT" | while read -r port state servic
         fi
     fi
     echo "---" >> "$SEARCH_OUT"
-done
+done < <(grep -E '^[0-9]+/[a-z]+\s+open\s+' "$NMAP_OUT")
 
 if [[ $found_cve -eq 1 ]]; then
     log_success "machine_cve.sh: searchsploit complete — potential CVEs found. See $SEARCH_OUT"

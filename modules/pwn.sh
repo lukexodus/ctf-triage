@@ -38,7 +38,7 @@ _run() {
             [[ "$priority" == "must" ]] && batch_exit=1
             ;;
     esac
-    return "$ec" || true
+    return "$ec"
 }
 
 _run "TASK-PWN-001 checksec+libc"    must    "${SCRIPT_DIR}/pwn_setup.sh"   || true

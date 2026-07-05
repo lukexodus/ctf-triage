@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# modules/network.sh — TASK-NETWORK-001..003 [STUB]
+# modules/network.sh — TASK-NETWORK-001..004
 #
-# tshark protocol stats, object/credential carving, zeek structured logs
-# Full implementation: TASK-NETWORK-001..003
+# tshark protocol stats (network_stats.sh), object/credential carving
+# (network_extract.sh), zeek structured logs (network_zeek.sh),
+# USB HID keystroke reconstruction (network_usb_hid.sh)
 #
 # Usage (per CONTRACT.md §2):
 #   network.sh <challenge> <loot_dir> [flag_prefix]
@@ -54,8 +55,14 @@ _run() {
 
 log_info "network.sh: starting network triage on $CHALLENGE"
 
-# TASK-NETWORK-001..003 not yet implemented, will fall through to stub
-_run "TASK-NETWORK-001..003 Ethernet pcaps" stretch "${SCRIPT_DIR}/network_eth.sh"
+# TASK-NETWORK-001
+_run "TASK-NETWORK-001 tshark protocol/conversation stats" stretch "${SCRIPT_DIR}/network_stats.sh"
+
+# TASK-NETWORK-002
+_run "TASK-NETWORK-002 object/credential carving" stretch "${SCRIPT_DIR}/network_extract.sh"
+
+# TASK-NETWORK-003
+_run "TASK-NETWORK-003 zeek structured logs" stretch "${SCRIPT_DIR}/network_zeek.sh"
 
 # TASK-NETWORK-004
 _run "TASK-NETWORK-004 USB Keystrokes" stretch "${SCRIPT_DIR}/network_usb_hid.sh"
