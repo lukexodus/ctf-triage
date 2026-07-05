@@ -1,22 +1,22 @@
 # ctf-triage — Contract
 
-**Status:** Draft v0.4 — adds a recommended-model tier per task (§10) on top of the v0.3 Option-C scope (fuzzing/symbolic-execution lead-generation for pwn/rev, added per an explicit "both" scope decision — see §9). v0.3's own note is preserved here since it's still accurate: that decision was made without either of its two stated prerequisite questions (prep time remaining; any first-hand signal on hack4gov's actual pwn/rev challenge style) answered.
+**Status:** Draft v0.5 — a "make it comprehensive" pass added 13 tasks across 9 existing phases (archive-password cracking, padding-oracle/hash-length-extension attacks, video stego, UPX auto-unpack, a format-string static heuristic, SMB/NFS enumeration, GraphQL introspection, USB-HID reconstruction, historical-snapshot lookup, resume support, and multi-file bundle handling), plus a new Phase 12 listing four categories (Mobile, Blockchain, Cloud, IoT) considered and deliberately deferred rather than half-specced. Full list and caveats: `MASTER-TASKLIST.md`, "Open items for sign-off," item 7. This pass was requested on the stated premise that all 46 prior tasks were already built — **[Unverified]**, since no code or test output has been shared in the conversation that produced this revision; treated as a given premise for scope purposes, not confirmed. Nothing about v0.3's Option-C scope (§9) or v0.4's model-recommendation rubric (§10) changed in this pass — both remain as previously stated.
 **Companion doc:** `MASTER-TASKLIST.md`
 **Scope:** hack4gov regionals prep — jeopardy CTF, solo use, full internet access assumed available on the competition machine (both stated directly by the user, not inferred).
 
 ## Table of Contents
 
-- [L24–L37] 0. How to read this document (and the task list) — Document reading conventions, inference/unverified assumptions, and host/service-level definition of machine exploitation.
-- [L38–L79] 1. Directory layout — Directory tree structure of the ctf-triage project and its modules, libraries, config files, and challenge loot.
-- [L80–L100] 2. Module interface contract — Input arguments ($1/$2/$3), output files, and exit status code rules for all modules and scripts.
-- [L101–L104] 3. Task ID scheme — Task ID naming format (TASK-MODULE-NNN) and the rule forbidding ID reuse after finalization.
-- [L105–L118] 4. Config schemas — Regex format file for flag hunting and configuration fields for optional webhook notifications.
-- [L119–L133] 5. Language choice per component — Language selection (bash vs Python) reasoning for each module and external CLI tool wraps.
-- [L134–L137] 6. Notification — Execution triggers (flag matches or exit 1) and delivery methods for local and webhook alerts.
-- [L138–L143] 7. Priority tiers (used throughout MASTER-TASKLIST.md) — Definitions of the Must-have, Should-have, and Stretch priority levels used across the task list.
-- [L144–L149] 8. Python component packaging — Dependency requirements (stdlib vs external pip/pacman packages) for Pillow and angr components.
-- [L150–L158] 9. Scope boundary: lead-generation only (added v0.3) — In-scope fuzzing/symbex crash reporting rules and a strict prohibition on automated exploit generation.
-- [L159–L173] 10. Recommended model per task (added v0.4) — Heuristic rubric mapping task complexity/stakes tiers to Gemini, Sonnet, and Opus model recommendations.
+- [L24–L37] 0. How to read this document (and the task list) — Guidance on distinguishing design decisions from checkable claims, unverified tools, and environment assumptions.
+- [L38–L80] 1. Directory layout — Complete repository directory structure mapping orchestrator, config, module scripts, and output loot folders.
+- [L81–L101] 2. Module interface contract — Standard inputs, outputs, exit codes, and side effects required for all modules and scripts.
+- [L102–L105] 3. Task ID scheme — Unique task identifier structure and numbering preservation policy.
+- [L106–L119] 4. Config schemas — Required formats and placeholders for flag regex patterns and notification webhook configurations.
+- [L120–L135] 5. Language choice per component — Logic split rules, using bash for tool wrapping and Python for unsafe/algorithmic modules.
+- [L136–L139] 6. Notification — Trigger conditions and webhook execution behavior for flag discovery and error alerts.
+- [L140–L145] 7. Priority tiers (used throughout MASTER-TASKLIST.md) — Criteria definitions for Must-have, Should-have, and Stretch tasks.
+- [L146–L151] 8. Python component packaging — Dependency rules and package manager selection heuristics for external libraries.
+- [L152–L160] 9. Scope boundary: lead-generation only (added v0.3) — Limits automated fuzzing and symbolic execution to surfacing leads without automated exploitation.
+- [L161–L175] 10. Recommended model per task (added v0.4) — Complexity-based model routing mapping specific Gemini, Sonnet, and Opus variants to tasks.
 
 ---
 
@@ -60,7 +60,7 @@ ctf-triage/
 │   ├── osint.sh
 │   └── misc.sh
 ├── lib/
-│   ├── runner.sh                 # parallel exec + timeouts (GNU parallel)
+│   ├── runner.sh                 # parallel exec + timeouts (GNU parallel); + resume/sentinel support (v0.5)
 │   ├── logging.sh
 │   ├── flaghunt.sh                # background watcher; calls decode_chain.py
 │   ├── notify.sh                  # notify-send + optional webhook
@@ -69,7 +69,8 @@ ctf-triage/
 │   ├── stego_lsb.py               # Python + Pillow — LSB supplement to zsteg
 │   ├── fuzz_leadgen.sh            # bash — afl++/honggfuzz wrapper, lead-gen only (§9)
 │   ├── symbex_report.py           # Python — angr reachability report, lead-gen only (§9)
-│   └── lead_score.py              # Python, stdlib only — ranks REV-002/REV-004/PWN-004 output
+│   ├── lead_score.py              # Python, stdlib only — ranks REV-002/REV-004/PWN-004 output
+│   └── bundle_extract.sh          # bash — multi-file archive pre-processing (v0.5, TASK-CORE-009)
 ├── requirements.txt               # Pillow + angr; decode_chain.py/classical_cipher.py/lead_score.py are stdlib-only
 └── loot/
     └── <challenge-name>/
@@ -127,6 +128,7 @@ WEBHOOK_URL=""    # optional — e.g. a personal Discord DM webhook or ntfy.sh t
 | `lib/fuzz_leadgen.sh` | bash | Same reasoning as the rest of the orchestration layer — this is process management (launch `afl++`/`honggfuzz`, enforce the time budget, collect and dedupe the crash directory) around an existing tool, not a reimplementation of fuzzing logic itself. |
 | `lib/symbex_report.py` | Python | `angr` is a Python library with no CLI/bash equivalent — using it at all means calling it from Python. |
 | `lib/lead_score.py` | Python, stdlib only | Weighted scoring across heterogeneous signal types (a named function string, a crash count, a solved-vs-unsolved symbolic constraint) needs real data structures, same reasoning already applied to `classical_cipher.py`'s use of `collections.Counter` — not a new precedent. |
+| `lib/bundle_extract.sh` | bash | Archive-format dispatch and calling out to `unzip`/`tar`/`7z`/`unrar` is orchestration, same as the rest of `lib/` — no algorithmic work happens in this file itself. |
 | `xortool`, `RsaCtfTool`, `zsteg`, and every other named CLI tool in the task list | *(external, unmodified)* | Wrapped from bash rather than reimplemented — [Inference] each already exists as a maintained tool doing exactly this job; reimplementing would cost build time for no accuracy gain. |
 
 Reconsidered and rejected during this pass: custom Python for XOR analysis (wrap `xortool` instead) and for entropy detection ([Inference] `binwalk -E` already does this — flag unverified pending TASK-SETUP-001).

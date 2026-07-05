@@ -4,12 +4,12 @@ Personal triage/automation tool for jeopardy-format CTF competitions, built for 
 
 *A framing note before anything else, per this project's own convention (CONTRACT.md §0): this file mixes direct facts about the current document set — task counts, directory structure, what has and hasn't been built — with inline-tagged inferences and unverified claims about the external environment (hack4gov's actual rules, tool availability on the competition machine). Each tag applies only to the sentence it's attached to; nothing here chains an unverified claim into a later "fact" without re-flagging it.*
 
-**Status:** Spec complete (Draft v0.4). Implementation has not started — 0 of the 46 tasks in `MASTER-TASKLIST.md` have been built as of this revision. That's a direct statement about this project's own history, not a guess. (v0.4 added a per-task recommended-model tier — CONTRACT.md §10 — on top of v0.3's scope; the "v0.3" references elsewhere in this file are correct historical citations of when specific items were added, not stale version numbers.)
+**Status:** Spec at v0.5, 59 tasks total. The 46 original tasks are reported complete by the project owner — **[Unverified]** from this document set alone, since no code or test output accompanies these three files; treated as a given premise, not something confirmed here. The 13 tasks added in v0.5 (see `MASTER-TASKLIST.md` Phase 12 and "Open items," item 7) are definitely not yet built — they didn't exist before this revision. That distinction is a direct statement about this project's own history, not a guess.
 
 ## Read next, in order
 
 1. **`docs/CONTRACT.md`** — the actual contract: directory layout, module interface, language choices, and the scope boundary this project holds to (§9). Read this first; everything else assumes it.
-2. **`docs/MASTER-TASKLIST.md`** — the 46 planned tasks, one per file/behavior, each with acceptance criteria and its own assumptions/unverified-deps line.
+2. **`docs/MASTER-TASKLIST.md`** — the 59 planned tasks, one per file/behavior, each with acceptance criteria and its own assumptions/unverified-deps line.
 
 If anything below disagrees with those two files, they're right and this README is stale — it summarizes, it doesn't govern.
 
@@ -43,19 +43,23 @@ Per `TASK-CORE-001`: running `./ctf.sh` with no arguments is planned to drop int
 - Target: hack4gov regionals, jeopardy format, solo use, full internet access assumed on the competition machine. All three are stated directly, not inferred.
 - Everything else about hack4gov's actual environment is **[Unverified]** — there is no access to hack4gov's rules document. `config/flag_formats.txt`'s regex is an **[Inference]** placeholder using a common `name{...}` convention, meant to be swapped for the real one at competition start.
 
-## Current build priorities (46 tasks total)
+## Current build priorities (59 tasks total)
 
 | Tier | Count | Meaning (`CONTRACT.md` §7) |
 |---|---|---|
-| Must-have | 17 | Build even if regionals is days away |
-| Should-have | 22 | Build if there's a normal prep runway |
-| Stretch | 7 | Cut first under time pressure |
+| Must-have | 18 | Build even if regionals is days away |
+| Should-have | 32 | Build if there's a normal prep runway |
+| Stretch | 9 | Cut first under time pressure |
 
 The Should-have count includes the three v0.3 additions — `TASK-REV-004`, `TASK-PWN-004`, `TASK-CORE-007` — fuzzing/symbolic-execution lead-generation for pwn/rev, added per an explicit scope decision to build both that automation and the original category-deepening plan, rather than one or the other. That decision was made without either of its two stated prerequisite questions answered. So those three tasks' actual payoff is **[Speculation]**, not a confident claim in either direction. Detail: `MASTER-TASKLIST.md`, "Open items for sign-off," item 6.
 
+The v0.5 pass added 13 more tasks — closing gaps like archive-password cracking and multi-file bundle handling that a "completely comprehensive" review surfaced — plus a Phase 12 naming four categories (Mobile, Blockchain, Cloud, IoT) that were considered and **deliberately not** built out, since their relevance to hack4gov specifically is **[Speculation]** and each would need its own dedicated sub-phase to do properly rather than a single bolted-on task.
+
 ## Open before build starts
 
-Full list: `MASTER-TASKLIST.md`, "Open items for sign-off" (6 items). The two with the largest effect on what's actually worth building next:
+Full list: `MASTER-TASKLIST.md`, "Open items for sign-off" (7 items). The two with the largest effect on what's actually worth building next:
 
 1. Prep time remaining before regionals — changes which Should-have tasks are realistic to finish.
 2. Any first-hand signal on hack4gov's own past pwn/rev challenges — the one thing that would turn `TASK-REV-004`/`TASK-PWN-004` from [Speculation] into an actual recommendation, in either direction.
+
+Item 7 is procedural rather than a build-priority question: it records that the v0.5 expansion was requested on an [Unverified] premise (all 46 original tasks reported complete) and names four new tasks whose *tool name*, not just tool availability, still needs a real check.

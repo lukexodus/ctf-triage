@@ -1,34 +1,45 @@
 # ctf-triage — Master Task List
 
 **Companion doc:** `CONTRACT.md` — read that first. This list assumes its interface, directory layout, language-choice table, and labeling conventions.
-**Total tasks:** 46 — 1 bootstrap + 7 core-backbone + 38 spread across all 10 named categories. (v0.3: +3 tasks — TASK-REV-004, TASK-PWN-004, TASK-CORE-007 — added for the Option-C fuzzing/symbex lead-generation scope. See CONTRACT.md §9.)
+**Total tasks:** 59 — 1 bootstrap + 9 core-backbone + 49 spread across all 10 named categories. (v0.3: +3 tasks for Option-C fuzzing/symbex lead-generation, see CONTRACT.md §9. v0.5: +13 tasks — CORE-008/009, FORENSICS-005, STEGO-005, CRYPTO-006/007/008, REV-005, PWN-005, MACHINE-004, WEB-006, NETWORK-004, OSINT-004 — added in a "make it comprehensive" pass; see "Open items for sign-off," item 7, for the caveats attached to that pass. Four further categories — Mobile, Blockchain, Cloud, IoT — were considered and deliberately deferred rather than half-specced; see Phase 12.)
 **Legend:** Must-have / Should-have / Stretch — see CONTRACT.md §7. Where a task's "Assumptions" line just says "per CONTRACT.md §0," no task-specific surprise applies beyond the standard unverified-tool-name caveat.
-**Recommended model** *(added v0.4)*: one of Gemini Flash High / Gemini Pro High / Sonnet Thinking / Opus Thinking per task — rubric in CONTRACT.md §10. **[Unverified]/[Inference], stated once here rather than 46 times:** this is a reasoned complexity/stakes judgment, not a benchmarked comparison between these four specific model configurations on this kind of work — treat each line as a starting default, not a settled fact.
+**Recommended model** *(added v0.4)*: one of Gemini Flash High / Gemini Pro High / Sonnet Thinking / Opus Thinking per task — rubric in CONTRACT.md §10. **[Unverified]/[Inference], stated once here rather than 59 times:** this is a reasoned complexity/stakes judgment, not a benchmarked comparison between these four specific model configurations on this kind of work — treat each line as a starting default, not a settled fact.
 
 ---
 
 ## Table of Contents
 
-- [L36–L152] Phase 1 — Core Backbone — Core infrastructure tasks defining the dependency check, orchestrator, universal triage, process parallelization, logging, flag watcher, and notification scripts.
-  - [L38–L51] TASK-SETUP-001 — Dependency bootstrap & check — Validates CLI tool availability and versions, producing a bootstrap report to resolve unverified package manager dependencies.
-  - [L52–L65] TASK-CORE-001 — ctf.sh orchestrator — Main interactive CLI entry point dispatching category choices to specific modules via fzf selections.
-  - [L66–L79] TASK-CORE-002 — identify.sh — Fast universal triage script running basic type, exif, binwalk scans, and hash checks on files.
-  - [L80–L93] TASK-CORE-003 — runner.sh — Shared library executing sub-tool processes in parallel with timeouts and aggregated exit statuses.
-  - [L94–L107] TASK-CORE-004 — logging.sh — Timestamped logger writing module operations to stdout and session log files for post-run greppability.
-  - [L108–L121] TASK-CORE-005 — flaghunt.sh — Background watcher polling loot directories to regex-match flag patterns, calling recursive decoding for encodings.
-  - [L122–L135] TASK-CORE-006 — notify.sh — Sends desktop notifications and optional webhooks on flag matches or module execution errors.
-  - [L136–L152] TASK-CORE-007 — Cross-category lead scoring *(added v0.3)* — Aggregates and ranks triage, fuzzing, and symbolic execution results into a prioritized list of findings.
-- [L153–L212] Phase 2 — Forensics — Signature carving, file extraction, PDF/Office document analysis, and Sleuthkit/Volatility3 disk and memory image triage.
-- [L213–L272] Phase 3 — Steganography — Zsteg and Python bit-plane tools, stegseek passphrase brute-forcing, audio spectrogram rendering, and trailing data analysis.
-- [L273–L346] Phase 4 — Cryptography — Recursive encoding decoder, Vigenere/classical cipher scoring solvers, RsaCtfTool weak-key attacks, xortool multi-key XOR, and JWT/hash cracking.
-- [L347–L407] Phase 5 — Reverse Engineering — UPX/packer identification, headless Radare2 disassembly dumps, runnability-checked strace/ltrace dynamic tracing, and time-boxed background fuzzing passes.
-- [L408–L468] Phase 6 — Binary Exploitation — Checksec protections, Libc matching/patching, one_gadget enumeration, pwntools skeleton scaffolding, and angr symbolic execution reachability reporting.
-- [L469–L516] Phase 7 — Machine Exploitation — Target-scoped Nmap service scans, Searchsploit local CVE correlation, and rate-limited default credential checks.
-- [L517–L590] Phase 8 — Web Exploitation — Whatweb technology fingerprinting, Ffuf path enumeration, Nikto/Wpscan vulnerability scanning, exposed .git/backup extraction, and parameter mapping.
-- [L591–L636] Phase 9 — Network Traffic Analysis — Tshark protocol/conversation stats, automatic object/credential extraction, and optional Zeek structured connection logging.
-- [L637–L682] Phase 10 — OSINT — Exiftool metadata map links, Crt.sh certificate transparency lookups, and username search correlation leads.
-- [L683–L728] Phase 11 — Misc — Recursive encoding fallback sweeps, shared web/git artifact checklist checks, and Zbarimg/esolang heuristic detection.
-- [L729–L742] Open items for sign-off — Design decisions, assumptions on categories, tool confirmations, and priority tiers requiring manual review.
+- [L47–L191] Phase 1 — Core Backbone — Central orchestration layer, dependency bootstrapping, parallel test runners, logging, flag checkers, and resume/bundle processing tools.
+  - [L49–L62] TASK-SETUP-001 — Dependency bootstrap & check — Checks for all required external CLI tools and dependencies and generates a setup status report.
+  - [L63–L76] TASK-CORE-001 — ctf.sh orchestrator — Main interactive CLI entry point utilizing fzf for challenge categorization and runner dispatch.
+  - [L77–L90] TASK-CORE-002 — identify.sh — Performs fast file-type, metadata, and entropy scans to identify the correct challenge category.
+  - [L91–L104] TASK-CORE-003 — runner.sh — Helper script executing multiple sub-tools in parallel with process-level timeouts and log aggregation.
+  - [L105–L118] TASK-CORE-004 — logging.sh — Standardized logging utility writing timestamped event histories to session.log files.
+  - [L119–L132] TASK-CORE-005 — flaghunt.sh — Background filesystem watcher scanning generated outputs for flag regex patterns and nested encodings.
+  - [L133–L146] TASK-CORE-006 — notify.sh — Dispatches desktop notifications and optional webhook alerts upon flag detection or module failure.
+  - [L147–L161] TASK-CORE-007 — Cross-category lead scoring *(added v0.3)* — Aggregates and prioritizes reverse engineering and pwn signals into a single ranked report.
+  - [L162–L175] TASK-CORE-008 — Resume / idempotent re-run support *(added v0.5)* — Utilizes sentinel files to skip successfully completed module sub-tools during re-execution.
+  - [L176–L191] TASK-CORE-009 — Multi-file bundle pre-processing *(added v0.5)* — Extracts multi-file challenge archives and runs pre-category identification across all contents.
+- [L192–L265] Phase 2 — Forensics — File carving, document structure analysis, memory/disk image forensics, and encrypted container sweeps.
+- [L266–L339] Phase 3 — Steganography — Image, audio, video stego sweeps, passphrase cracking, and appended data analysis.
+- [L340–L455] Phase 4 — Cryptography — Encoding decoding chains, classical cipher solving, weak RSA attacks, XOR, hash cracking, and JWT/padding-oracle/length-extension wrappers.
+  - [L342–L355] TASK-CRYPTO-001 — Encoding auto-decode chain — Recursively decodes standard nested encoding layers with built-in path tracing and depth limits.
+  - [L356–L369] TASK-CRYPTO-002 — Classical cipher sweep — Automates Vigenere, Caesar, and simple substitution attacks using English frequency analysis.
+  - [L370–L383] TASK-CRYPTO-003 — RSA weak-key attack pass — Runs common local RSA factoring attacks and queries public online modulus databases.
+  - [L384–L397] TASK-CRYPTO-004 — XOR analysis — Wraps xortool and fallback scripts to break single-byte and repeating-key XOR plaintexts.
+  - [L398–L411] TASK-CRYPTO-005 — Hash/JWT quick-attempt pass — Identifies hashes, runs time-boxed wordlist cracking, and checks JWTs for secret or algorithm issues.
+  - [L412–L425] TASK-CRYPTO-006 — Archive password cracking *(added v0.5)* — Extracts crackable hashes from encrypted ZIP/RAR/7z archives and runs wordlist cracking.
+  - [L426–L439] TASK-CRYPTO-007 — Padding oracle attack wrapper *(added v0.5)* — Automates CBC padding-oracle decryption using configurable validation rules against target endpoints.
+  - [L440–L455] TASK-CRYPTO-008 — Hash-length-extension attack wrapper *(added v0.5)* — Forges valid MAC hashes against vulnerable algorithms given guessed or known secret lengths.
+- [L456–L530] Phase 5 — Reverse Engineering — Packer detection, headless disassembler dumps, dynamic trace execution, and automated UPX/fuzzing tools.
+- [L531–L605] Phase 6 — Binary Exploitation — checksec checks, dynamic linker patching, one_gadget enumeration, exploit scaffolding, and symbolic execution.
+- [L606–L667] Phase 7 — Machine Exploitation — Host-level network port scanning, service version identification, vulnerability search, and share enumeration.
+- [L668–L755] Phase 8 — Web Exploitation — Web technology fingerprinting, content discovery, vulnerability scanning, git disclosure, and GraphQL introspection.
+- [L756–L815] Phase 9 — Network Traffic Analysis — Protocol statistics, object and credential carving from pcaps, and USB HID keystroke reconstruction.
+- [L816–L875] Phase 10 — OSINT — EXIF metadata mapping, domain WHOIS/DNS queries, username correlation checks, and Wayback Machine snapshot searches.
+- [L876–L921] Phase 11 — Misc — Generic encoding fallback scans, exposed git/backup directories, QR code reading, and esolang heuristic checks.
+- [L922–L934] Phase 12 — Candidate categories, deliberately not committed *(added v0.5)* — Details on Mobile, Blockchain, Cloud, and IoT firmware categories explicitly deferred from scope.
+- [L935–L949] Open items for sign-off — Centralized checklist of scope boundaries, unverified tools, priority tiers, and judgment calls needing review.
 
 ---
 
@@ -148,6 +159,34 @@
 **Priority:** Should-have — part of the Option-C build (CONTRACT.md §9), not a v0.2 baseline requirement. Its value depends on TASK-REV-004/TASK-PWN-004 actually running and producing leads worth ranking.
 **Recommended model:** Sonnet Thinking — Tier 3 (real weighted-scoring algorithm design).
 
+### TASK-CORE-008 — Resume / idempotent re-run support *(added v0.5)*
+**Objective:** Let a module be re-run against a challenge already in progress without redoing sub-tools that already completed successfully — e.g. re-invoking the machine module after stepping away shouldn't re-run a 10-minute `nmap` scan that already finished.
+**Preconditions:** TASK-CORE-003 (`runner.sh`) — this extends its behavior rather than introducing a separate mechanism.
+**Implementation:** bash — extends `runner.sh` with a completion-sentinel per sub-tool (e.g. `$2/.done/<tool-name>`, written only on a confirmed-successful exit) rather than inferring completion from the mere presence of an output file, since a partially-written or errored `.out` file existing is not the same thing as that tool having actually finished.
+**Inputs:** Same as `runner.sh` today, plus a `--force` flag to bypass sentinels and re-run everything.
+**Outputs:** Same as `runner.sh` today, plus the sentinel files themselves.
+**Acceptance Criteria:**
+- Re-running a module after a prior fully-successful run skips every sub-tool with a valid sentinel and reports what was skipped, rather than silently doing nothing or silently redoing everything.
+- A sub-tool that errored or timed out on the prior run does NOT get a sentinel, so it correctly re-runs on the next invocation without needing `--force`.
+**Non-Goals:** Does not attempt to resume a sub-tool *mid-execution* (e.g. resuming a partial `nmap` scan) — the granularity is "whole sub-tool completed or not," not partial progress within one.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0. [Inference] This is a genuine design change to already-specified `runner.sh` behavior, not a new isolated task — worth building alongside or immediately after TASK-CORE-003 rather than as a true afterthought, even though it's numbered separately here.
+**Priority:** Should-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (modifies foundational shared infrastructure; "what counts as done" semantics need care to avoid silently skipping a step that actually failed).
+
+### TASK-CORE-009 — Multi-file bundle pre-processing *(added v0.5)*
+**Objective:** Auto-extract a challenge delivered as an archive (`.zip`/`.tar`/`.tar.gz`/`.7z`/`.rar`) containing several related files, then run `identify.sh` across every extracted member rather than just the top-level archive — closes a real gap in the current interface, which (CONTRACT.md §2) only names a single artifact path or host:port.
+**Preconditions:** TASK-CORE-002 (`identify.sh`).
+**Implementation:** bash.
+**Inputs:** `$1`/`$2` per contract; `$1` may now be an archive.
+**Outputs:** `$2/bundle_manifest.out` — one `identify.sh` result per extracted member, plus the top-level archive's own `identify.sh` result; extracted members land in `$2/extracted/`.
+**Acceptance Criteria:**
+- A single non-archive file still behaves exactly as before — this task only changes behavior when the input actually is a recognized archive format, so it can't regress the existing single-file path.
+- Nested archives (an extracted member that is itself an archive) are extracted one additional level, not recursively without limit — a depth cap avoids the same unbounded-recursion risk already handled elsewhere (CONTRACT.md's decode-chain depth limit is the precedent here).
+**Non-Goals:** Does not attempt to guess which extracted member is "the real challenge" — presents all of them via the manifest and leaves category selection (fzf, per TASK-CORE-001) to the human either way.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Should-have. [Inference] Tempting to call this Must-have given how foundational the gap is, but a manual workaround already exists today (unzip by hand, then run the tool per extracted file) — that workaround is exactly why this doesn't meet the "build even if regionals is days away" bar the way, say, TASK-SETUP-001 does.
+**Recommended model:** Sonnet Thinking — Tier 3 (foundational — touches `ctf.sh`/`identify.sh` dispatch that other tasks assume runs once, cleanly, per challenge).
+
 ---
 
 ## Phase 2 — Forensics
@@ -208,6 +247,20 @@
 **Priority:** Should-have.
 **Recommended model:** Sonnet Thinking — Tier 3 (profile/plugin routing + doc-flagged version uncertainty).
 
+### TASK-FORENSICS-005 — Encrypted container identification + wordlist attempt *(added v0.5)*
+**Objective:** Identify common encrypted-container formats (LUKS, VeraCrypt, BitLocker) by header signature, convert the header to a crackable hash format where a converter exists, and attempt the same time-boxed curated wordlist already used elsewhere (CRYPTO-005, STEGO-002) rather than a fresh unbounded attack.
+**Preconditions:** TASK-CORE-002 (signature detection).
+**Implementation:** bash.
+**Inputs:** `$1`/`$2` per contract; only invoked if `identify.sh` flagged a matching container signature.
+**Outputs:** `$2/container_id.out`, `$2/crack_attempt.out` (only if a converter/cracking path actually exists for the detected format).
+**Acceptance Criteria:**
+- Clearly reports "container identified, no automated cracking path available" as distinct from "container identified, wordlist attempt made and failed" — these mean different things for what to try next by hand.
+- Time-boxed identically to the other wordlist-attempt tasks — no exception carved out here for a "just this once" longer run.
+**Non-Goals:** Does not attempt a rockyou-scale or GPU-accelerated attack — same reasoning as TASK-CRYPTO-005.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0. [Unverified] Exact current tool/mode names for converting each container format to a crackable hash (e.g. whether this goes through `hashcat` built-in modes, a `john` helper script, or a separate converter per format) aren't confirmed here — worth checking per format via TASK-SETUP-001 rather than assumed.
+**Priority:** Stretch. [Inference] Encrypted-container challenges are a real but less-frequent forensics sub-pattern relative to the rest of Phase 2 — Stretch reflects that, not a claim about difficulty.
+**Recommended model:** Gemini Pro High — Tier 2 (multi-format dispatch + wrapping, tool-availability uncertainty flagged separately from task complexity).
+
 ---
 
 ## Phase 3 — Steganography
@@ -267,6 +320,20 @@
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have.
 **Recommended model:** Gemini Flash High — Tier 1 (pure reinterpretation of existing output, no new logic).
+
+### TASK-STEGO-005 — Video steganography sweep *(added v0.5)*
+**Objective:** Extract frames (`ffmpeg`) from a provided video file and run the same image-stego pipeline already built for TASK-STEGO-001 (zsteg + `stego_lsb.py`) against a sampled subset of frames, plus a check for an embedded subtitle/metadata track carrying hidden text.
+**Preconditions:** TASK-STEGO-001 (reuses its pipeline rather than duplicating it).
+**Implementation:** bash for frame extraction and subtitle/metadata track checks; calls into TASK-STEGO-001's existing zsteg/`stego_lsb.py` pipeline per sampled frame rather than reimplementing it.
+**Inputs:** `$1`/`$2` per contract; only invoked if `identify.sh` flagged a video MIME type.
+**Outputs:** `$2/frames_sampled/`, `$2/video_stego.out` (aggregated results across sampled frames), `$2/subtitle_check.out`.
+**Acceptance Criteria:**
+- Samples frames rather than running the full image-stego pipeline against every frame of the video — full-coverage would be prohibitively slow for anything beyond a very short clip, and this task says so explicitly in its own output rather than silently under-covering.
+- Subtitle/metadata track text is checked against the flag-format regex directly, since this is a much cheaper check than per-frame analysis and a real place challenge-setters hide a flag.
+**Non-Goals:** Does not attempt frame-difference/motion-based steganalysis — sampling plus the existing image pipeline, nothing more novel than that.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0. [Unverified] How much marginal value frame sampling actually captures versus full coverage isn't established here, same honesty already applied to TASK-STEGO-001's zsteg-vs-supplement relationship.
+**Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (mostly orchestration reusing an existing pipeline).
 
 ---
 
@@ -342,6 +409,48 @@
 **Priority:** Stretch.
 **Recommended model:** Gemini Pro High — Tier 2 (known, bounded hash/JWT checks).
 
+### TASK-CRYPTO-006 — Archive password cracking *(added v0.5)*
+**Objective:** Extract a crackable hash from a password-protected archive (`zip2john`/`rar2john`/`7z2john`, or `fcrackzip` directly for legacy ZipCrypto) and attempt it against the curated wordlist. **[Inference]** This closes a genuine gap in the original 46-task list — a password-protected archive containing the flag is a very common jeopardy trope, and nothing in the original list covered it.
+**Preconditions:** None beyond the contract.
+**Implementation:** bash wrapping the `*2john` helper scripts (bundled with `john`) plus `john` itself, or `fcrackzip` directly for the legacy-ZipCrypto case where it's faster than going through `john`.
+**Inputs:** `$1`/`$2` per contract; the curated wordlist from `config/wordlists/`.
+**Outputs:** `$2/archive_crack.out`.
+**Acceptance Criteria:**
+- Correctly dispatches by archive format (zip/rar/7z) to the matching `*2john` helper rather than guessing one and failing silently on a mismatch.
+- Time-boxed against the curated wordlist exactly like every other wordlist-attempt task in this document — no special-cased longer run.
+**Non-Goals:** Does not attempt a rockyou-scale or GPU-accelerated attack — same reasoning as TASK-CRYPTO-005 and TASK-STEGO-002.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Must-have. [Inference] This is a judgment call, not a fact about hack4gov specifically — but a password-protected-archive challenge is common enough across jeopardy CTFs generally that having zero coverage for it felt like the most significant gap found in this whole review pass.
+**Recommended model:** Gemini Pro High — Tier 2 (tool-wrapping + format dispatch).
+
+### TASK-CRYPTO-007 — Padding oracle attack wrapper *(added v0.5)*
+**Objective:** Given a ciphertext and an oracle endpoint/behavior that leaks padding validity (a classic CBC padding-oracle setup), automate the byte-at-a-time decryption attack.
+**Preconditions:** None beyond the contract.
+**Implementation:** bash wrapping an external padding-oracle attack tool. **[Unverified]** The current best-maintained tool for this isn't confirmed here — PadBuster is the historically well-known name in CTF/pentest writeups, but its current maintenance status hasn't been checked; this needs a real check via TASK-SETUP-001 rather than being assumed correct from memory.
+**Inputs:** `$1`/`$2` per contract; ciphertext, plus a challenge-specific "how do I tell padding was valid" rule (e.g. an HTTP status code or response-body pattern), since this detection rule genuinely varies per challenge and can't be fully automated away.
+**Outputs:** `$2/padding_oracle.out` — recovered plaintext if the attack completes, or the point at which it stalled.
+**Acceptance Criteria:**
+- Requires the oracle-detection rule to be explicitly supplied (config or CLI arg) rather than guessed — guessing wrong here would silently produce garbage output that looks like a result.
+- Reports progress per block, so a stalled attack against a slow/unstable target is visibly distinguishable from a fast, cleanly-failing one.
+**Non-Goals:** Does not attempt to discover *whether* a padding oracle exists — that's a lead a human notices from TASK-WEB-005's parameter report or manual testing; this task only automates the attack once the oracle behavior is already known.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0, plus the tool-currency caveat above.
+**Priority:** Should-have.
+**Recommended model:** Sonnet Thinking — Tier 3 (the oracle-detection rule is genuinely per-challenge configuration, not a fixed wrapper — more design judgment than most tool-wrapping tasks here).
+
+### TASK-CRYPTO-008 — Hash-length-extension attack wrapper *(added v0.5)*
+**Objective:** Given a hash of `secret || message` (algorithm known or guessable, e.g. MD5/SHA1/SHA256), a known message, and a known or guessed secret length, forge a valid hash for `secret || message || padding || attacker-data` without knowing the secret — the classic length-extension attack against a naive MAC scheme.
+**Preconditions:** None beyond the contract.
+**Implementation:** bash wrapping `hashpump` (or equivalent length-extension tool).
+**Inputs:** `$1`/`$2` per contract; original hash, original message, attacker-supplied data to append, and either a known or a small guessed range of secret lengths to try.
+**Outputs:** `$2/hash_extension.out` — the forged hash and new message for each secret-length attempt.
+**Acceptance Criteria:**
+- When the exact secret length isn't known, sweeps a small configurable range and clearly labels each attempt with the length it assumed, rather than presenting one guess as definitive.
+- Supports at minimum MD5, SHA1, and SHA256, since these are the algorithms this attack is most commonly demonstrated against in jeopardy challenges.
+**Non-Goals:** Does not attempt to determine the secret length via a separate oracle — that's either given by the challenge or brute-forced within the small range above, not independently automated here.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (wrapping a purpose-built tool; the main design decision is the secret-length sweep, which is bounded and simple).
+
 ---
 
 ## Phase 5 — Reverse Engineering
@@ -402,6 +511,20 @@
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0 — `afl++`/`honggfuzz` package availability is unverified until TASK-SETUP-001 runs. [Speculation] Whether hack4gov's actual pwn/rev binaries are shallow enough for this to plausibly find something within a jeopardy-length window is unconfirmed — flagged as an open question in the automation-scope review and still unanswered as of this revision.
 **Priority:** Should-have. [Inference] Not Must-have: this is the higher-build-cost, higher-risk path from the tradeoff table, added alongside continued category-deepening rather than in place of it — its absence doesn't block a working triage tool the way a Must-have task's would.
 **Recommended model:** Sonnet Thinking — Tier 3 (budget + crash-dedup logic, genuinely novel here).
+
+### TASK-REV-005 — Automated UPX unpacking *(added v0.5)*
+**Objective:** When TASK-REV-001 flags a binary as UPX-packed, actually run the unpack (`upx -d`) rather than only recommending the command, then automatically re-route the unpacked binary back through TASK-REV-001/TASK-REV-002. This is a safe, deterministic extension of the existing "flag but don't act" pattern — UPX unpacking has no ambiguity and doesn't cross the CONTRACT.md §9 boundary the way auto-exploiting would, since it's a fully reversible, well-defined operation with one correct outcome.
+**Preconditions:** TASK-REV-001.
+**Implementation:** bash.
+**Inputs:** The packed binary path from TASK-REV-001.
+**Outputs:** `$2/extracted/<binary>.unpacked`, then TASK-REV-001's and TASK-REV-002's outputs re-generated against the unpacked copy.
+**Acceptance Criteria:**
+- Only runs automatically for UPX specifically — other packers TASK-REV-001 might flag (custom/unknown packers) still fall back to "flagged, not auto-unpacked," since UPX is the one case with a single well-defined, always-correct unpack command.
+- Verifies the unpack actually succeeded (checks `upx -t`-style validation or re-runs `file` on the result) before treating the unpacked copy as trustworthy input to downstream tasks.
+**Non-Goals:** Does not attempt unpacking for any packer other than UPX — no generic "try to unpack whatever this is" behavior.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Should-have.
+**Recommended model:** Gemini Flash High — Tier 1 (one well-defined command plus verification — about as mechanical as this document gets).
 
 ---
 
@@ -464,6 +587,20 @@
 **Priority:** Should-have, same reasoning as TASK-REV-004 — part of the Option-C build, not a v0.2 baseline requirement.
 **Recommended model:** Opus Thinking — Tier 4 (hardest algorithmic task in this list — symbolic execution + path-explosion management).
 
+### TASK-PWN-005 — Format-string / dangerous-call static heuristic *(added v0.5)*
+**Objective:** Grep TASK-REV-002's disassembly dump (and raw `strings` output) for calls to known-dangerous libc functions used unsafely — `gets`, `sprintf`/`strcpy` without an apparent bound, `printf`/`scanf` called with a non-literal (register/stack-sourced) format-string argument — and surface each as a labeled lead. This stays firmly on the lead-generation side of CONTRACT.md §9: it flags a *pattern*, not a confirmed vulnerability, and constructs nothing.
+**Preconditions:** TASK-REV-002.
+**Implementation:** bash (pattern-matching over existing disassembly/strings output already produced by TASK-REV-002 — no new binary analysis).
+**Inputs:** TASK-REV-002's `r2_analysis.out` for this challenge.
+**Outputs:** `$2/dangerous_calls.out` — one entry per flagged call site, with the function name and surrounding context.
+**Acceptance Criteria:**
+- Every entry is explicitly labeled as a heuristic match, not a confirmed vulnerability — a call to `sprintf` is not proof of an overflow, and the output format must not imply otherwise.
+- Does not re-run `radare2` or any disassembler — purely reinterprets TASK-REV-002's existing output, same "reinterpret, don't redo" pattern as TASK-STEGO-004.
+**Non-Goals:** Does not determine whether a flagged call site is actually reachable with attacker-controlled input, and does not attempt to construct or test an exploit against any flagged site — that determination and everything past it stays manual, same boundary as every other pwn/rev automation task in this document.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (pattern-matching against existing output; the main design care is keeping the "heuristic lead, not a finding" framing honest).
+
 ---
 
 ## Phase 7 — Machine Exploitation
@@ -511,6 +648,20 @@
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
 **Recommended model:** Sonnet Thinking — Tier 3 (touches shared competition infrastructure).
+
+### TASK-MACHINE-004 — SMB/NFS share enumeration *(added v0.5)*
+**Objective:** Enumerate SMB and NFS shares on services TASK-MACHINE-001 already identified (`enum4linux-ng`/`smbclient -L` for SMB, `showmount -e` for NFS) — a very standard early-foothold check (anonymous/null-session share listing) that the original list didn't cover.
+**Preconditions:** TASK-MACHINE-001 — reuses its already-validated target and service list rather than re-implementing its own scope guard.
+**Implementation:** bash.
+**Inputs:** Service list from `nmap.out` (only runs against hosts where TASK-MACHINE-001 detected SMB/NFS-relevant ports).
+**Outputs:** `$2/smb_enum.out`, `$2/nfs_enum.out` (whichever apply).
+**Acceptance Criteria:**
+- Only attempts enumeration against ports/services TASK-MACHINE-001 actually detected — no independent port probing of its own.
+- Read-only enumeration only (share listing, not mounting/reading share contents) — mounting and reading discovered shares is a deliberate next manual step, not automated here.
+**Non-Goals:** Does not attempt to mount or read any discovered share's contents, and does not attempt any credentialed access — anonymous/null-session listing only.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0. [Inference] `enum4linux-ng` is referenced here as the actively-maintained fork rather than the original `enum4linux` — this reflects general awareness of the tool's ecosystem, not a confirmed current check, and should be verified like every other tool name via TASK-SETUP-001.
+**Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (read-only enumeration reusing an already-validated target; comparable risk profile to TASK-MACHINE-002, not TASK-MACHINE-003's active credential-testing).
 
 ---
 
@@ -586,6 +737,20 @@
 **Priority:** Should-have.
 **Recommended model:** Gemini Pro High — Tier 2 (passive report generation + prioritization).
 
+### TASK-WEB-006 — GraphQL introspection check *(added v0.5)*
+**Objective:** If TASK-WEB-001 or crawling turns up a GraphQL endpoint, send a standard introspection query and report the resulting schema — an increasingly common jeopardy-web trope, since a left-enabled introspection endpoint can expose hidden fields, mutations, or types not otherwise discoverable.
+**Preconditions:** TASK-WEB-001 — reuses its already-validated target, same pattern as TASK-WEB-002 through TASK-WEB-005.
+**Implementation:** bash (a single `curl` POST of the standard GraphQL introspection query, piped through `jq` for readability) — no dedicated third-party tool needed for this specific check, so no extra tool-name uncertainty to flag here.
+**Inputs:** The GraphQL endpoint URL, if one was found.
+**Outputs:** `$2/graphql_schema.out`.
+**Acceptance Criteria:**
+- Exits 2 cleanly if no GraphQL endpoint was found or introspection is disabled, rather than treating either as an error.
+- Surfaces field/type names that look unusual or sensitive (containing "admin," "secret," "internal," "debug," etc.) near the top of the report rather than leaving the human to read a full raw schema dump first.
+**Non-Goals:** Does not execute any discovered mutation or query beyond the introspection query itself — purely a passive schema read, consistent with TASK-WEB-005's "flag, don't test" boundary.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Should-have.
+**Recommended model:** Gemini Pro High — Tier 2 (single well-defined request + JSON parsing, reuses an already-validated target).
+
 ---
 
 ## Phase 9 — Network Traffic Analysis
@@ -632,6 +797,20 @@
 **Priority:** Stretch.
 **Recommended model:** Gemini Flash High — Tier 1 (thin wrapper, skip-if-missing).
 
+### TASK-NETWORK-004 — USB capture keystroke/HID reconstruction *(added v0.5)*
+**Objective:** Given a USB packet capture (a distinct sub-genre from the Ethernet pcaps the rest of this phase assumes), reconstruct keystrokes from the HID report descriptors — a recognized forensics/network CTF trope ("here's a USB capture, figure out what was typed").
+**Preconditions:** None beyond the contract.
+**Implementation:** bash wrapping an existing USB-HID-to-keystroke parsing tool. **[Unverified]** The current best-maintained tool for this isn't confirmed here — community scripts for this exact task exist and are referenced in CTF writeups, but the specific current name/repo hasn't been checked; this needs a real check via TASK-SETUP-001, same as every other named tool, rather than being assumed correct from memory.
+**Inputs:** `$1`/`$2` per contract; only invoked if `identify.sh` flagged a USB-capture-specific link-layer type (distinct from a standard Ethernet pcap).
+**Outputs:** `$2/usb_keystrokes.out` — reconstructed keystroke sequence, with modifier-key (shift/ctrl) handling noted explicitly rather than silently dropped.
+**Acceptance Criteria:**
+- Correctly distinguishes a USB capture from a standard Ethernet pcap at the `identify.sh` stage, so this task doesn't get invoked against ordinary network captures.
+- Reports low-confidence sections explicitly (e.g. dropped/out-of-order HID reports) rather than silently producing a keystroke sequence that looks complete but has gaps.
+**Non-Goals:** Does not attempt to reconstruct non-keyboard HID devices (mice, unusual peripherals) — keyboard HID only.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0, plus the tool-currency caveat above.
+**Priority:** Stretch. [Inference] Genuinely niche relative to the rest of this phase — a real but infrequent sub-pattern, not a core network-forensics need.
+**Recommended model:** Gemini Pro High — Tier 2 (real decode-logic complexity if built from scratch, but [Inference] likely wraps an existing community script rather than novel design, consistent with this project's wrap-don't-reimplement philosophy).
+
 ---
 
 ## Phase 10 — OSINT
@@ -677,6 +856,20 @@
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Stretch.
 **Recommended model:** Gemini Flash High — Tier 1 (thin wrapper, rate-limit + labeling).
+
+### TASK-OSINT-004 — Historical snapshot lookup *(added v0.5)*
+**Objective:** Query the Wayback Machine's CDX API for archived snapshots of a CTF-provided domain — a standard OSINT technique (since-removed content on an old snapshot is a classic place a flag or hint ends up), same passive-public-record shape as TASK-OSINT-002's certificate-transparency lookup.
+**Preconditions:** None beyond the contract.
+**Implementation:** bash.
+**Inputs:** A domain string (from `$1` or a hint file) — the CTF-provided target domain specifically, not an open-ended search.
+**Outputs:** `$2/wayback_snapshots.out` — deduplicated list of archived snapshot URLs/dates.
+**Acceptance Criteria:**
+- Deduplicates near-identical consecutive snapshots (same content re-crawled repeatedly) rather than listing every crawl timestamp individually — same "don't just dump raw API output" discipline already applied to TASK-OSINT-002's crt.sh dedup.
+- Flags snapshots whose content differs meaningfully from the current live site as worth checking first, if a cheap diff is feasible; otherwise lists all snapshots chronologically without that prioritization rather than faking it.
+**Non-Goals:** Does not fetch or display full archived page content automatically — surfaces snapshot URLs for the human to open, consistent with this phase's existing "leads, not confirmed findings" framing.
+**Assumptions / Unverified Deps:** Per CONTRACT.md §0.
+**Priority:** Should-have.
+**Recommended model:** Gemini Flash High — Tier 1 (lookup + light dedup/sort, same shape as TASK-OSINT-002).
 
 ---
 
@@ -726,9 +919,22 @@
 
 ---
 
+## Phase 12 — Candidate categories, deliberately not committed *(added v0.5)*
+
+Four categories came up while looking for "completely comprehensive" gaps and were deliberately **not** turned into specced tasks, rather than built out half-heartedly. Listed here so the decision to defer them is visible and revisitable, not silently dropped.
+
+- **Mobile (APK/IPA reverse engineering).** A real, distinct CTF category at many competitions, but **[Speculation]** whether hack4gov includes it at all is unconfirmed, and doing it justice needs its own toolchain (`apktool`, `jadx`, `MobSF`) and its own multi-task sub-phase — one token task wouldn't actually be comprehensive for this category, just decorative.
+- **Blockchain/Web3.** Same shape of problem: a real modern category at some competitions, **[Speculation]** relevance to hack4gov specifically is unconfirmed, and a serious treatment needs its own tooling (`slither`, a local chain fork, contract-specific static analyzers) rather than a bolt-on task.
+- **Cloud misconfiguration** (S3 buckets, cloud metadata SSRF, IAM misconfig). Partially overlaps with what TASK-WEB-005 already flags as leads, but a dedicated treatment would need cloud-provider-specific tooling this project doesn't otherwise touch.
+- **IoT/firmware-specific analysis** beyond what TASK-FORENSICS-001–004 already cover generically (`binwalk`, entropy analysis). A dedicated firmware-emulation pipeline (`qemu` + architecture-specific setup) is a meaningfully larger undertaking than anything else in this document.
+
+**If any of these turn out to matter for hack4gov specifically**, the right move is a dedicated planning pass for that one category (mirroring how Phases 1–11 were each built out), not a single task bolted onto this list.
+
+---
+
 ## Open items for sign-off
 
-A short list of the judgment calls made while writing this document set, gathered in one place rather than left scattered through 46 tasks:
+A short list of the judgment calls made while writing this document set, gathered in one place rather than left scattered through 59 tasks:
 
 1. **[Speculation] "Machine exploitation" interpretation** (Phase 7) — treated as host/service-level exploitation. Confirm or correct once hack4gov's actual category descriptions are known.
 2. **Flag format placeholder** (`config/flag_formats.txt`) — a generic `name{...}` guess, not hack4gov's real format. Swap it in at competition start.
@@ -740,3 +946,4 @@ A short list of the judgment calls made while writing this document set, gathere
    - Any first-hand signal (teammate, coach, prior competitor, direct experience) on what hack4gov's own pwn/rev challenges have actually looked like.
    
    Without those, TASK-REV-004's and TASK-PWN-004's payoff estimates rest on [Speculation] drawn from *other* competitions' writeups (RVCExIITB, Ingehack, generic student CTFs — see `Claude-Project_context_and_background_documentation.md`), not on anything confirmed about hack4gov itself. This is not a reason the tasks were withheld — they're in the list, at Should-have — but it is the reason they're Should-have and not Must-have, and it's why their entries carry [Speculation] tags on the "will this actually find something" question rather than a confident claim either way.
+7. **[Unverified] The v0.5 "comprehensive" expansion pass's starting premise** — the 13 tasks added in this revision were requested on the stated basis that all 46 prior tasks were already complete. That premise could not be verified from this conversation — no code, test output, or file listing was shared here, only the planning documents themselves. It was taken as a given for the purpose of extending this list, not confirmed. Separately, four of the thirteen new tasks carry an extra, task-specific [Unverified]/[Inference] tag on top of the standard tool-availability caveat (CONTRACT.md §0), because the tool name itself — not just its availability — hasn't been checked: TASK-CRYPTO-007 (current best padding-oracle tool), TASK-NETWORK-004 (current best USB-HID-to-keystroke tool), TASK-FORENSICS-005 (exact hashcat/john path per container format), TASK-MACHINE-004 (`enum4linux-ng` vs. original `enum4linux`). All four should be resolved by TASK-SETUP-001 like every other tool name, not assumed correct from this document.
