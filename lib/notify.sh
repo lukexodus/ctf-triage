@@ -21,6 +21,19 @@ MESSAGE="${2:-}"
 
 [[ -z "$MESSAGE" ]] && exit 0
 
+# Load WEBHOOK_URL from config file if not set in environment
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -z "${WEBHOOK_URL:-}" ]]; then
+    CONFIG_FILE="${SCRIPT_DIR}/../config/notify.conf"
+    if [[ -f "$CONFIG_FILE" ]]; then
+        # Sourcing safely in case it contains set -u issues or comments
+        set +u
+        # shellcheck disable=SC1090
+        source "$CONFIG_FILE"
+        set -u
+    fi
+fi
+
 # 1. Desktop Notification
 if command -v notify-send &>/dev/null; then
     # -u normal : urgency

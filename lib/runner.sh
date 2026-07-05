@@ -62,6 +62,12 @@ if [[ $# -ge 1 && -f "${1}" && -x "${1}" ]]; then
     ec=0
     bash "$SCRIPT" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || ec=$?
     log_tool_end "$TOOL" "$ec"
+    if [[ "$ec" -eq 1 ]]; then
+        NOTIFY="${SCRIPT_DIR}/notify.sh"
+        if [[ -x "$NOTIFY" ]]; then
+            bash "$NOTIFY" "error" "Module ${TOOL} failed (exit 1) on ${CHALLENGE}" &>/dev/null &
+        fi
+    fi
     exit "$ec"
 fi
 
