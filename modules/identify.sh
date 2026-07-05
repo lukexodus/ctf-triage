@@ -49,6 +49,26 @@ printf '\n[file]\n'
 file -b "$CHALLENGE" 2>&1
 file -bi "$CHALLENGE" 2>&1    # MIME type
 
+# ── pcap / capinfos ───────────────────────────────────────────────────
+sep
+printf '\n[pcap]\n'
+if command -v capinfos &>/dev/null; then
+    CAP=$(capinfos -E "$CHALLENGE" 2>/dev/null || true)
+    if [[ -n "$CAP" ]]; then
+        echo "$CAP" | grep -v '^File name:'
+        if echo "$CAP" | grep -iq "USB"; then
+            printf '\n[!] USB Packet Capture Detected\n'
+            printf '    -> Recommendation: Requires USB-specific HID reconstruction.\n'
+        elif echo "$CAP" | grep -iq "Ethernet"; then
+            printf '\n[*] Standard Ethernet Packet Capture Detected\n'
+        fi
+    else
+        printf '(Not a packet capture file)\n'
+    fi
+else
+    printf '(capinfos not installed)\n'
+fi
+
 # ── Hashes ────────────────────────────────────────────────────────────
 sep
 printf '\n[hashes]\n'
