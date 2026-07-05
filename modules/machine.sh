@@ -43,6 +43,7 @@ _run() {
 _run "TASK-MACHINE-001 nmap scan"         should  "${SCRIPT_DIR}/machine_scan.sh"
 _run "TASK-MACHINE-002 searchsploit CVE"  should  "${SCRIPT_DIR}/machine_cve.sh"   2>/dev/null || true
 _run "TASK-MACHINE-003 default creds"     stretch "${SCRIPT_DIR}/machine_creds.sh" 2>/dev/null || true
+_run "TASK-MACHINE-004 smb/nfs enum"      stretch "${SCRIPT_DIR}/machine_smb_nfs.sh" 2>/dev/null || true
 
 log_info "machine.sh: done — exit ${batch_exit}"
 exit "$batch_exit"
