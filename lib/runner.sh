@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lib/runner.sh — TASK-CORE-003
+# lib/runner.sh — TASK-CORE-003 / TASK-CORE-008
 #
 # Shared executor: runs sub-tools in parallel with per-tool timeouts so one
 # slow/hung tool cannot stall the whole module. Implemented with GNU parallel.
@@ -7,7 +7,7 @@
 # ── Two modes ─────────────────────────────────────────────────────────────
 #
 #  PARALLEL BATCH (primary — used by modules for their internal sub-tools):
-#    runner.sh [--jobs N] [--loot DIR] [--joblog FILE] [job_file | -]
+#    runner.sh [--jobs N] [--loot DIR] [--joblog FILE] [--force] [job_file | -]
 #
 #    Job file format (stdin if no file; one job per line):
 #      # Lines starting with # are ignored
@@ -30,6 +30,14 @@
 # ── Joblog ─────────────────────────────────────────────────────────────────
 #   GNU parallel writes a joblog to $LOOT_DIR/runner_joblog.txt:
 #   Seq Host Starttime JobRuntime Send Receive Exitval Signal Command
+#
+# ── Resume / idempotent re-run (TASK-CORE-008) ────────────────────────────
+#   On each successful sub-tool exit (exit 0), runner writes a sentinel file:
+#     $LOOT_DIR/.done/<tool-name>   (content: timestamp of last success)
+#   On re-run, any job whose sentinel exists is logged as "already done" and
+#   skipped (its prior result counts as exit 0 in the batch totals).
+#   On failure or timeout, the sentinel is deleted so the tool re-runs cleanly.
+#   --force bypasses all sentinels and re-runs every sub-tool unconditionally.
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,12 +46,15 @@ source "${SCRIPT_DIR}/logging.sh"
 _usage() {
     cat >&2 << 'USAGE'
 Usage:
-  Parallel batch:  runner.sh [--jobs N] [--loot DIR] [--joblog FILE] [job_file|-]
+  Parallel batch:  runner.sh [--jobs N] [--loot DIR] [--joblog FILE] [--force] [job_file|-]
   Simple dispatch: runner.sh <module.sh> <challenge> <loot_dir> [flag_prefix]
 
 Job file (tab-separated, one job per line):
   TIMEOUT<TAB>PRIORITY<TAB>OUTFILE<TAB>COMMAND_STRING
   PRIORITY: must | should | stretch
+
+Flags:
+  --force   bypass completion sentinels and re-run every sub-tool unconditionally
 
 Exit: 0=all-ok  1=must-tool-failed  2=all-skipped
 USAGE
@@ -76,12 +87,14 @@ MAX_JOBS="$(nproc 2>/dev/null || echo 4)"
 LOOT_DIR="$(pwd)"
 JOBLOG=""
 JOB_SOURCE=""    # path to job file; empty = read from stdin
+FORCE=0          # --force: bypass completion sentinels
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs)   MAX_JOBS="$2";  shift 2 ;;
         --loot)   LOOT_DIR="$2";  shift 2 ;;
         --joblog) JOBLOG="$2";    shift 2 ;;
+        --force)  FORCE=1;        shift   ;;
         -)        JOB_SOURCE="";  shift   ;;   # explicit stdin
         --)       shift;          break   ;;
         -*)  log_error "runner.sh: unknown option: $1"; _usage; exit 1 ;;
@@ -112,12 +125,20 @@ SCRIPT_LIST="${TMP_DIR}/scripts.txt"
 mkdir -p "$RESULTS_DIR" "$SCRIPTS_DIR"
 : > "$SCRIPT_LIST"
 
+# ── Sentinel directory (TASK-CORE-008) ────────────────────────────────────
+# All sentinels live under $LOOT_DIR/.done/ so they travel with the loot dir
+# and are easy to inspect or wipe manually if needed.
+DONE_DIR="${LOOT_DIR}/.done"
+mkdir -p "$DONE_DIR"
+
 # ── Job parser ────────────────────────────────────────────────────────────
 # Reads from stdin; populates $SCRIPTS_DIR and $SCRIPT_LIST; sets JOB_COUNT.
 JOB_COUNT=0
 
 _parse_jobs() {
     local line timeout priority outfile cmd script_file i=0
+    # sentinel_skipped accumulates count of jobs pre-skipped by sentinel
+    sentinel_skipped=0
 
     while IFS= read -r line || [[ -n "${line:-}" ]]; do
         # Skip blank lines and comment lines
@@ -140,6 +161,26 @@ _parse_jobs() {
             timeout=60
         fi
 
+        # ── Sentinel check (TASK-CORE-008) ────────────────────────────────
+        # Derive the sentinel name from the outfile basename (strip .out suffix).
+        # Using outfile rather than the command string makes the key stable
+        # even if flags are tweaked between runs.
+        local tool_name sentinel_path
+        tool_name="$(basename "${outfile%.*}")"
+        sentinel_path="${DONE_DIR}/${tool_name}"
+
+        if [[ "$FORCE" -eq 0 && -f "$sentinel_path" ]]; then
+            local sentinel_ts
+            sentinel_ts=$(cat "$sentinel_path" 2>/dev/null || echo "unknown")
+            log_info "runner.sh: [SKIP] ${tool_name} — sentinel present (completed ${sentinel_ts}); use --force to re-run"
+            # Inject a synthetic result that looks like exit 0 so batch totals
+            # account for this job correctly.
+            i=$((i + 1))
+            printf '0\t%s\n' "$priority" > "${RESULTS_DIR}/${i}.result"
+            sentinel_skipped=$((sentinel_skipped + 1))
+            continue
+        fi
+
         i=$((i + 1))
         script_file="${SCRIPTS_DIR}/${i}.sh"
 
@@ -147,10 +188,11 @@ _parse_jobs() {
         # printf %q handles arbitrary characters in outfile, cmd, priority.
         {
             printf '#!/usr/bin/env bash\n'
-            printf 'OUTFILE=%q\n'  "$outfile"
-            printf 'CMD=%q\n'      "$cmd"
-            printf 'RESULT=%q\n'   "${RESULTS_DIR}/${i}.result"
-            printf 'PRIORITY=%q\n' "$priority"
+            printf 'OUTFILE=%q\n'     "$outfile"
+            printf 'CMD=%q\n'        "$cmd"
+            printf 'RESULT=%q\n'     "${RESULTS_DIR}/${i}.result"
+            printf 'PRIORITY=%q\n'   "$priority"
+            printf 'SENTINEL=%q\n'   "$sentinel_path"
             printf 'mkdir -p "$(dirname "$OUTFILE")" 2>/dev/null\n'
             printf 'ec=0\n'
             if [[ "$timeout" -gt 0 ]]; then
@@ -162,6 +204,15 @@ _parse_jobs() {
             else
                 printf 'bash -c "$CMD" > "$OUTFILE" 2>&1 || ec=$?\n'
             fi
+            # ── Write / delete sentinel based on exit code ─────────────────
+            # Only exit 0 earns a sentinel.  Failure or timeout deletes any
+            # stale sentinel so the tool re-runs cleanly next invocation.
+            printf 'if [ "$ec" -eq 0 ]; then\n'
+            printf '    mkdir -p "$(dirname "$SENTINEL")" 2>/dev/null\n'
+            printf '    date -u "+%%Y-%%m-%%dT%%H:%%M:%%SZ" > "$SENTINEL" 2>/dev/null || printf "unknown\\n" > "$SENTINEL"\n'
+            printf 'else\n'
+            printf '    rm -f "$SENTINEL" 2>/dev/null || true\n'
+            printf 'fi\n'
             # Record result: EXIT_CODE<TAB>PRIORITY for aggregation
             printf 'printf "%%s\\t%%s\\n" "$ec" "$PRIORITY" > "$RESULT"\n'
             printf 'exit "$ec"\n'
@@ -185,7 +236,7 @@ if [[ "$JOB_COUNT" -eq 0 ]]; then
     exit 2
 fi
 
-log_info "runner.sh: ${JOB_COUNT} job(s) queued | max-parallel=${MAX_JOBS} | joblog=${JOBLOG}"
+log_info "runner.sh: ${JOB_COUNT} job(s) total (${sentinel_skipped} sentinel-skipped) | max-parallel=${MAX_JOBS} | joblog=${JOBLOG}"
 
 # Ensure loot dir and joblog parent exist before parallel tries to write there
 mkdir -p "$LOOT_DIR" "$(dirname "$JOBLOG")"
