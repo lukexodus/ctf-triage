@@ -19,14 +19,46 @@ FLAG_PREFIX="${3:-}"
 
 mkdir -p "$LOOT_DIR"
 
-STUB_OUT="${LOOT_DIR}/osint_stub.out"
-{
-    printf '[STUB] %s — not yet implemented (%s)\n' "osint.sh" "TASK-OSINT-001..003"
-    printf 'challenge  : %s\n' "$CHALLENGE"
-    printf 'loot_dir   : %s\n' "$LOOT_DIR"
-    printf 'flag_prefix: %s\n' "$FLAG_PREFIX"
-    printf 'timestamp  : %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-} > "$STUB_OUT"
+# ── Sub-module dispatcher ────────────────────────────────────────────────
+batch_exit=0
 
-log_warn "[stub] osint.sh — TASK-OSINT-001..003 not yet implemented. Output: ${STUB_OUT}"
-exit 0
+_run() {
+    local label="$1"
+    local priority="$2"
+    local script="$3"
+    local ec=0
+    
+    if [[ ! -x "$script" ]]; then
+        # Stub logic if not yet implemented
+        STUB_OUT="${LOOT_DIR}/osint_stub.out"
+        {
+            printf '[STUB] %s — not yet implemented\n' "$label"
+            printf 'challenge  : %s\n' "$CHALLENGE"
+            printf 'loot_dir   : %s\n' "$LOOT_DIR"
+            printf 'timestamp  : %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        } >> "$STUB_OUT"
+        log_warn "[stub] osint.sh — $label not yet implemented. Output: ${STUB_OUT}"
+        return 0
+    fi
+    
+    bash "$script" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || ec=$?
+    case "$ec" in
+        0|2) : ;;   # ok or skipped — continue
+        *)
+            log_error "osint.sh: $label exited $ec"
+            [[ "$priority" == "must" ]] && batch_exit=1
+            ;;
+    esac
+    return 0
+}
+
+log_info "osint.sh: starting OSINT triage on $CHALLENGE"
+
+# TASK-OSINT-001..003 not yet implemented, falls through to stub
+_run "TASK-OSINT-001..003 OSINT basics" stretch "${SCRIPT_DIR}/osint_basics.sh"
+
+# TASK-OSINT-004
+_run "TASK-OSINT-004 Wayback snapshots" stretch "${SCRIPT_DIR}/osint_wayback.sh"
+
+log_info "osint.sh: done — exit ${batch_exit}"
+exit "$batch_exit"
