@@ -92,9 +92,20 @@ elif [[ "$ARCHIVE_EXIT" -ne 2 ]]; then
     log_warn "crypto.sh: Archive password cracking failed (exit $ARCHIVE_EXIT)"
 fi
 
-if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 ]]; then
+# ── TASK-CRYPTO-007: Padding Oracle Attack ──────────────────────────────
+log_info "crypto.sh: Trying padding oracle attack (TASK-CRYPTO-007) if applicable"
+ORACLE_EXIT=0
+bash "${SCRIPT_DIR}/crypto_padding_oracle.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || ORACLE_EXIT=$?
+
+if [[ "$ORACLE_EXIT" -eq 0 ]]; then
+    log_success "crypto.sh: Padding oracle attack completed."
+elif [[ "$ORACLE_EXIT" -ne 2 ]]; then
+    log_warn "crypto.sh: Padding oracle attack failed (exit $ORACLE_EXIT)"
+fi
+
+if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 || $ORACLE_EXIT -eq 1 ]]; then
     exit 1
-elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 ]]; then
+elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 || $ORACLE_EXIT -eq 0 ]]; then
     exit 0
 else
     exit 2
