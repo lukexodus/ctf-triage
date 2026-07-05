@@ -41,8 +41,8 @@ _run() {
 }
 
 _run "TASK-WEB-001 fingerprint+headers" should  "${SCRIPT_DIR}/web_fingerprint.sh"
-# TASK-WEB-002..005 stubs — dispatched here once implemented
-for stub in web_fuzz web_vuln web_hidden web_params; do
+# TASK-WEB-002..006 stubs — dispatched here once implemented
+for stub in web_fuzz web_vuln web_hidden web_params web_graphql; do
     [[ -x "${SCRIPT_DIR}/${stub}.sh" ]] && \
         _run "$stub" stretch "${SCRIPT_DIR}/${stub}.sh" || true
 done
