@@ -27,6 +27,49 @@ if [[ "$TRIAGE_EXIT" -ne 0 && "$TRIAGE_EXIT" -ne 2 ]]; then
     exit 1
 fi
 
+# ── TASK-REV-005: Automated UPX Unpacking ────────────────────────────────
+PACKER_OUT="${LOOT_DIR}/packer_id.out"
+if [[ -f "$PACKER_OUT" ]] && grep -iqE "\[!] (Possible )?UPX Packed Binary Detected" "$PACKER_OUT"; then
+    log_info "rev.sh: UPX packing detected. Attempting automated unpacking (TASK-REV-005)..."
+    EXTRACT_DIR="${LOOT_DIR}/extracted"
+    mkdir -p "$EXTRACT_DIR"
+    BIN_NAME="$(basename "$CHALLENGE")"
+    UNPACKED_BIN="${EXTRACT_DIR}/${BIN_NAME}.unpacked"
+    
+    UNPACK_OK=0
+    if command -v upx &>/dev/null; then
+        set +e
+        upx -d -o "$UNPACKED_BIN" "$CHALLENGE" >/dev/null 2>&1
+        UNPACK_EXIT=$?
+        set -e
+        
+        if [[ $UNPACK_EXIT -eq 0 && -s "$UNPACKED_BIN" ]]; then
+            FILE_VAL=$(file -b "$UNPACKED_BIN" 2>/dev/null || true)
+            # Must be a valid executable format and not mention UPX
+            if [[ "$FILE_VAL" =~ "ELF" || "$FILE_VAL" =~ "PE" || "$FILE_VAL" =~ "Mach-O" || "$FILE_VAL" =~ "executable" ]]; then
+                if [[ ! "$FILE_VAL" =~ "UPX" ]]; then
+                    UNPACK_OK=1
+                fi
+            fi
+        fi
+    fi
+    
+    if [[ $UNPACK_OK -eq 1 ]]; then
+        log_success "rev.sh: UPX unpacking succeeded: ${UNPACKED_BIN}"
+        # Re-route unpacked binary to downstream tasks
+        CHALLENGE="$UNPACKED_BIN"
+        
+        # Re-run static triage (TASK-REV-001) against the unpacked copy
+        log_info "rev.sh: Re-running static triage on unpacked binary..."
+        bash "${SCRIPT_DIR}/rev_triage.sh" "$CHALLENGE" "$LOOT_DIR" || TRIAGE_EXIT=$?
+        if [[ "$TRIAGE_EXIT" -ne 0 && "$TRIAGE_EXIT" -ne 2 ]]; then
+            exit 1
+        fi
+    else
+        log_warn "rev.sh: UPX unpacking or validation failed. Continuing with packed binary."
+    fi
+fi
+
 # ── TASK-REV-002: Headless Disassembly Dump ──────────────────────────────
 DISASM_EXIT=0
 bash "${SCRIPT_DIR}/rev_disasm.sh" "$CHALLENGE" "$LOOT_DIR" || DISASM_EXIT=$?
