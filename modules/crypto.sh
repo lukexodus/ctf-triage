@@ -81,9 +81,20 @@ else
     log_warn "crypto.sh: Classical cipher sweep failed (exit $CLASSICAL_EXIT)"
 fi
 
-if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 ]]; then
+# ── TASK-CRYPTO-006: Archive Password Cracking ──────────────────────────
+log_info "crypto.sh: Trying archive password cracking (TASK-CRYPTO-006) if applicable"
+ARCHIVE_EXIT=0
+bash "${SCRIPT_DIR}/crypto_archive.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || ARCHIVE_EXIT=$?
+
+if [[ "$ARCHIVE_EXIT" -eq 0 ]]; then
+    log_success "crypto.sh: Archive password cracking completed."
+elif [[ "$ARCHIVE_EXIT" -ne 2 ]]; then
+    log_warn "crypto.sh: Archive password cracking failed (exit $ARCHIVE_EXIT)"
+fi
+
+if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 ]]; then
     exit 1
-elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 ]]; then
+elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 ]]; then
     exit 0
 else
     exit 2
