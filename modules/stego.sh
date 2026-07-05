@@ -105,8 +105,17 @@ if [[ "$TRAILING_EXIT" -ne 0 && "$TRAILING_EXIT" -ne 2 ]]; then
     EXIT_CODE=1
 fi
 
+# ── TASK-STEGO-005: Video Stego Sweep ──────────────────────────────────
+log_info "stego.sh: dispatching pass 6 (video checks) if applicable"
+VIDEO_EXIT=0
+bash "${SCRIPT_DIR}/stego_video.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || VIDEO_EXIT=$?
+
+if [[ "$VIDEO_EXIT" -ne 0 && "$VIDEO_EXIT" -ne 2 ]]; then
+    EXIT_CODE=1
+fi
+
 # If no pass applied, return 2 (skipped overall)
-if [[ $IS_PNG_BMP -eq 0 && "$STEG_EXIT" -eq 2 && "$AUDIO_EXIT" -eq 2 && "$TRAILING_EXIT" -eq 2 ]]; then
+if [[ $IS_PNG_BMP -eq 0 && "$STEG_EXIT" -eq 2 && "$AUDIO_EXIT" -eq 2 && "$TRAILING_EXIT" -eq 2 && "$VIDEO_EXIT" -eq 2 ]]; then
     log_info "stego.sh: File matched no known stego formats. Exiting 2 (skipped overall)."
     exit 2
 fi
