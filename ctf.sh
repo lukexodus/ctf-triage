@@ -218,7 +218,32 @@ log_info "Flag prefix : ${FLAG_PREFIX}"
 
 _manifest_header
 
+# ── Bundle pre-processing — TASK-CORE-009 ────────────────────────────────
+# If the input is an archive, extract it and run identify.sh on every member.
+# Non-archives exit 2 immediately, leaving the path below completely untouched.
+BUNDLE_EXTRACT="${SCRIPT_DIR}/lib/bundle_extract.sh"
+bundle_exit=2
+if [[ -x "$BUNDLE_EXTRACT" && -f "$CHALLENGE" ]]; then
+    bundle_exit=0
+    bash "$BUNDLE_EXTRACT" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || bundle_exit=$?
+fi
+
+case $bundle_exit in
+    0)
+        log_info "bundle_extract.sh: archive processed — see ${LOOT_DIR}/bundle_manifest.out"
+        printf '\nbundle_extract_exit : 0 (archive processed)\n' >> "${LOOT_DIR}/manifest.txt"
+        ;;
+    2)
+        # Not an archive — fall through to the normal single-file identify pass below
+        ;;
+    *)
+        log_warn "bundle_extract.sh exited ${bundle_exit} — extraction may be incomplete"
+        printf '\nbundle_extract_exit : %d\n' "$bundle_exit" >> "${LOOT_DIR}/manifest.txt"
+        ;;
+esac
+
 # ── Identify pass — always first, always (CONTRACT.md: ctf.sh §Outputs) ──
+# Skipped if bundle_extract.sh already handled it (exit 0 = was an archive).
 IDENTIFY_MODULE="${MODULES_DIR}/identify.sh"
 if [[ ! -x "$IDENTIFY_MODULE" ]]; then
     log_error "identify.sh not found or not executable: ${IDENTIFY_MODULE}"
@@ -226,10 +251,14 @@ if [[ ! -x "$IDENTIFY_MODULE" ]]; then
     exit 1
 fi
 
-log_info "Running identify.sh (always-first pass)…"
-id_exit=0
-bash "$RUNNER" "$IDENTIFY_MODULE" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" \
-    || id_exit=$?
+id_exit=2
+if [[ "$bundle_exit" -ne 0 ]]; then
+    # Plain file (or network target) — run identify.sh as before
+    log_info "Running identify.sh (always-first pass)…"
+    id_exit=0
+    bash "$RUNNER" "$IDENTIFY_MODULE" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" \
+        || id_exit=$?
+fi
 
 case $id_exit in
     0) log_info "identify.sh completed." ;;
