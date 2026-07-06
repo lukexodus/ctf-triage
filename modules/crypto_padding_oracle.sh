@@ -38,7 +38,7 @@ mkdir -p "$LOOT_DIR"
 if ! command -v padbuster &>/dev/null; then
     log_warn "crypto_padding_oracle.sh: padbuster not installed. Cannot perform padding oracle attack."
     echo "padbuster not found in PATH." > "$OUT_FILE"
-    exit 1
+    exit 2
 fi
 
 log_info "crypto_padding_oracle.sh: starting padding oracle attack against ${CHALLENGE}"

@@ -112,7 +112,7 @@ elif [[ $HAS_HONGGFUZZ -eq 1 ]]; then
 else
     log_warn "rev_fuzz.sh: No supported fuzzer (afl-fuzz/honggfuzz) found in PATH. Skipping."
     echo "No fuzzer found." > "$FUZZ_SUMMARY"
-    exit 1
+    exit 2
 fi
 
 if [[ $CRASH_COUNT -gt 0 ]]; then

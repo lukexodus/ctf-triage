@@ -63,7 +63,7 @@ echo "------------------------------------------------------" >> "$CRACK_OUT"
 if [[ ! -f "$WORDLIST" ]]; then
     log_warn "crypto_archive.sh: wordlist missing (${WORDLIST})"
     echo "[!] Wordlist missing. Cannot attempt cracking." >> "$CRACK_OUT"
-    exit 1
+    exit 2
 fi
 
 case "$ARCHIVE_TYPE" in

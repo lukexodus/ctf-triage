@@ -21,12 +21,12 @@ SCORER="${SCRIPT_DIR}/../lib/lead_scoring.py"
 
 if [[ ! -f "$SCORER" ]]; then
     log_error "lead_score.sh: lib/lead_scoring.py not found at $SCORER"
-    exit 1
+    exit 2
 fi
 
 if ! command -v python3 &>/dev/null; then
     log_error "lead_score.sh: python3 not found in PATH"
-    exit 1
+    exit 2
 fi
 
 log_info "lead_score.sh: running cross-category lead scoring for $CHALLENGE"

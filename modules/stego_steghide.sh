@@ -79,6 +79,10 @@ if command -v stegseek >/dev/null 2>&1; then
     fi
 else
     log_info "stego_steghide.sh: stegseek not found, falling back to steghide bash loop."
+    if ! command -v steghide >/dev/null 2>&1; then
+        log_warn "stego_steghide.sh: neither stegseek nor steghide is installed. Skipping (exit 2)."
+        exit 2
+    fi
     FOUND=0
     while IFS= read -r pass; do
         # Ignore empty lines or comments
