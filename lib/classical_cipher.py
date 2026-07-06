@@ -89,6 +89,37 @@ def caesar_shifts(text, top_n=3):
     results.sort(key=lambda x: x[0], reverse=True)
     return results[:top_n]
 
+def monogram_score(text):
+    """Score text using only monogram frequency (useful for disjoint columns)."""
+    text_alpha = [c.upper() for c in text if c.isalpha()]
+    if not text_alpha:
+        return 0.0
+    counts = collections.Counter(text_alpha)
+    length = len(text_alpha)
+    score = 0.0
+    for c in string.ascii_uppercase:
+        p1 = counts[c] / length
+        p2 = ENGLISH_FREQ.get(c, 0.0)
+        score += math.sqrt(p1 * p2)
+    return score
+
+def caesar_shifts_monogram_only(text, top_n=1):
+    results = []
+    for shift in range(1, 26):
+        res = []
+        for c in text:
+            if 'a' <= c <= 'z':
+                res.append(chr(((ord(c) - ord('a') + shift) % 26) + ord('a')))
+            elif 'A' <= c <= 'Z':
+                res.append(chr(((ord(c) - ord('A') + shift) % 26) + ord('A')))
+            else:
+                res.append(c)
+        rtext = "".join(res)
+        score = monogram_score(rtext)
+        results.append((score, f"Caesar (Shift {shift})", rtext))
+    results.sort(key=lambda x: x[0], reverse=True)
+    return results[:top_n]
+
 def vigenere_crack(text, max_key_len=20, top_n=3):
     text_alpha = [c.upper() for c in text if c.isalpha()]
     if not text_alpha:
@@ -107,16 +138,25 @@ def vigenere_crack(text, max_key_len=20, top_n=3):
     # English IoC is ~0.0667. Sort key lengths by closeness to 0.0667
     ioc_sorted = sorted(ioc_report, key=lambda x: abs(x[1] - 0.0667))
     
-    # 2. Key search for top 3 key lengths
+    # Dynamically select candidate lengths to search
+    l_text = len(text_alpha)
+    if l_text < 80:
+        tk = 8
+    elif l_text < 150:
+        tk = 6
+    else:
+        tk = 4
+
+    # 2. Key search for top key lengths
     results = []
-    for test_len, _ in ioc_sorted[:3]:
+    for test_len, _ in ioc_sorted[:tk]:
         key_test = []
         for i in range(test_len):
             col = "".join(text_alpha[i::test_len])
             if not col:
                 key_test.append('A')
                 continue
-            shifts = caesar_shifts(col, top_n=1)
+            shifts = caesar_shifts_monogram_only(col, top_n=1)
             # Find the shift amount
             m = re.search(r"Shift (\d+)", shifts[0][1])
             if m:
