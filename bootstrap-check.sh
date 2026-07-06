@@ -147,7 +147,6 @@ declare -a MANIFEST=(
 # ─── State tracking ──────────────────────────────────────────────────────────
 
 declare -A SEEN_KEYS
-declare -a REPORT_LINES
 MISSING_MUST=0
 
 # ─── Version-probe helpers ───────────────────────────────────────────────────
@@ -269,7 +268,7 @@ check_entry() {
         plain_line="[!!]  ${tier_label} | MISSING | ${tool} | - | ${pm}:${pkg}"
         [[ "$tier" == "M" ]] && (( MISSING_MUST++ )) || true
     fi
-    REPORT_LINES+=("$plain_line")
+    printf '%s\n' "$plain_line" >> "$REPORT_FILE"
 
     # ── Coloured terminal output ─────────────────────────────────────────
     if tty_out; then
@@ -339,7 +338,6 @@ HEADER
     # ── Append results to report file ───────────────────────────────────
     {
         printf '\n'
-        for line in "${REPORT_LINES[@]}"; do printf '%s\n' "$line"; done
         printf '\n────────────────────────────────────────────────────────────────────────────────\n'
         printf 'Must-have tools missing: %d\n' "$MISSING_MUST"
         # Explicit angr / Pillow packaging note (CONTRACT.md §8)
