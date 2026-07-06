@@ -57,8 +57,13 @@ fi
 # Strip scheme, userinfo (user:pass@), then take everything up to the
 # first /  ?  #  or  ;  (RFC 3986 path-parameter delimiter).
 stripped="${URL#http*://}"
+
 # Remove any userinfo (user:pass@host -> host)
-stripped="${stripped#*@}"
+# Explicitly strip everything up to and including the LAST @ to prevent smuggling via multiple @
+if [[ "$stripped" == *@* ]]; then
+    stripped="${stripped##*@}"
+fi
+
 host_port="${stripped%%/*}"
 host_port="${host_port%%\?*}"
 host_port="${host_port%%\#*}"
@@ -68,13 +73,36 @@ host_port="${host_port%%;*}"
 
 # Reject clearly non-hostname characters in the host (catches file paths smuggled in).
 # Valid chars: alphanums, dot, hyphen, underscore, colon (host:port), brackets (IPv6).
-# Written as explicit character alternatives to avoid bash bracket-expression ambiguity.
-if [[ "$host_port" =~ [^a-zA-Z0-9._:@\[\]-] ]]; then
+# We removed '@' from the character class because userinfo has already been resolved and stripped.
+if [[ "$host_port" =~ [^]a-zA-Z0-9._:[-] ]]; then
     _reject "host portion '$host_port' contains unexpected characters"
 fi
 
-# Reject IP ranges / CIDR smuggled into the URL
-[[ "$host_port" =~ /[0-9]{1,3}$ ]] && _reject "CIDR notation in host is not accepted"
+# Reject IP ranges / CIDR smuggled into the URL.
+# We perform this check on the host portion BEFORE any path-stripping in the URL.
+host_only="$host_port"
+if [[ "$host_port" =~ ^\[([^\]]+)\](:[0-9]+)?$ ]]; then
+    host_only="${BASH_REMATCH[1]}"
+elif [[ "$host_port" =~ : ]]; then
+    host_only="${host_port%%:*}"
+fi
+
+is_ipv4=0
+if [[ "$host_only" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+    is_ipv4=1
+fi
+
+is_ipv6=0
+if [[ "$host_only" =~ : ]]; then
+    is_ipv6=1
+fi
+
+if [[ $is_ipv4 -eq 1 || $is_ipv6 -eq 1 ]]; then
+    suffix="${stripped:${#host_port}}"
+    if [[ "$suffix" =~ ^/([0-9]{1,3})([/\?#;]|$) ]]; then
+        _reject "CIDR notation in host is not accepted"
+    fi
+fi
 
 log_info "web_fingerprint.sh: URL validated — $URL"
 

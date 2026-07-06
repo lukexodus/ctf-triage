@@ -48,7 +48,11 @@ if ! [[ "$URL" =~ ^https?:// ]]; then
 fi
 
 stripped="${URL#http*://}"
-stripped="${stripped#*@}"
+
+if [[ "$stripped" == *@* ]]; then
+    stripped="${stripped##*@}"
+fi
+
 host_port="${stripped%%/*}"
 host_port="${host_port%%\?*}"
 host_port="${host_port%%\#*}"
@@ -56,11 +60,33 @@ host_port="${host_port%%;*}"
 
 [[ -z "$host_port" ]] && _reject "no host found in URL"
 
-if [[ "$host_port" =~ [^a-zA-Z0-9._:@\[\]-] ]]; then
+if [[ "$host_port" =~ [^]a-zA-Z0-9._:[-] ]]; then
     _reject "host portion '$host_port' contains unexpected characters"
 fi
 
-[[ "$host_port" =~ /[0-9]{1,3}$ ]] && _reject "CIDR notation in host is not accepted"
+host_only="$host_port"
+if [[ "$host_port" =~ ^\[([^\]]+)\](:[0-9]+)?$ ]]; then
+    host_only="${BASH_REMATCH[1]}"
+elif [[ "$host_port" =~ : ]]; then
+    host_only="${host_port%%:*}"
+fi
+
+is_ipv4=0
+if [[ "$host_only" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+    is_ipv4=1
+fi
+
+is_ipv6=0
+if [[ "$host_only" =~ : ]]; then
+    is_ipv6=1
+fi
+
+if [[ $is_ipv4 -eq 1 || $is_ipv6 -eq 1 ]]; then
+    suffix="${stripped:${#host_port}}"
+    if [[ "$suffix" =~ ^/([0-9]{1,3})([/\?#;]|$) ]]; then
+        _reject "CIDR notation in host is not accepted"
+    fi
+fi
 
 log_info "web_fuzz.sh: URL validated — $URL"
 
