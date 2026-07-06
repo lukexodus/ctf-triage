@@ -64,7 +64,7 @@ col() {
 #   package-manager: pacman  gem  pip  system
 
 declare -a MANIFEST=(
-    # ── Core / universal ──────────────────────────────────────────────────
+    "# Core / universal"
     "M|bin|file|file|pacman"
     "M|bin|fzf|fzf|pacman"
     "M|bin|curl|curl|pacman"
@@ -72,7 +72,7 @@ declare -a MANIFEST=(
     "M|bin|python3|python|pacman"
     "M|bin|notify-send|libnotify|pacman"
 
-    # ── Phase 2: Forensics ────────────────────────────────────────────────
+    "# Phase 2: Forensics"
     "M|bin|exiftool|perl-image-exiftool|pacman"
     "M|bin|binwalk|binwalk|pacman"
     "S|bin|foremost|foremost|pacman"
@@ -87,7 +87,7 @@ declare -a MANIFEST=(
     "S|bin|fls|sleuthkit|pacman"
     "S|bin|vol|volatility3|pacman"
 
-    # ── Phase 3: Steganography ────────────────────────────────────────────
+    "# Phase 3: Steganography"
     "M|gem|zsteg|zsteg|gem"
     "S|bin|stegseek|stegseek|pacman"
     "S|bin|steghide|steghide|pacman"
@@ -95,7 +95,7 @@ declare -a MANIFEST=(
     "S|bin|ffmpeg|ffmpeg|pacman"
     "M|pip|Pillow|Pillow|pip"
 
-    # ── Phase 4: Cryptography ─────────────────────────────────────────────
+    "# Phase 4: Cryptography"
     "S|bin|RsaCtfTool|rsactftool|pacman"
     "S|bin|xortool|xortool|pacman"
     "S|bin|hash-identifier|hash-identifier|pacman"
@@ -103,7 +103,7 @@ declare -a MANIFEST=(
     "S|bin|hashcat|hashcat|pacman"
     "S|bin|john|john|pacman"
 
-    # ── Phase 5: Reverse Engineering ──────────────────────────────────────
+    "# Phase 5: Reverse Engineering"
     "M|bin|checksec|checksec|pacman"
     "M|bin|strings|binutils|pacman"
     "M|bin|upx|upx|pacman"
@@ -114,33 +114,33 @@ declare -a MANIFEST=(
     "S|bin|afl-fuzz|afl++|pacman"
     "S|bin|honggfuzz|honggfuzz|pacman"
 
-    # ── Phase 6: Binary Exploitation ──────────────────────────────────────
+    "# Phase 6: Binary Exploitation"
     "S|gem|one_gadget|one_gadget|gem"
     "S|bin|pwninit|pwninit|pacman"
     "S|pip|pwntools|pwntools|pip"
     "S|pip|angr|angr|pip"
 
-    # ── Phase 7: Machine Exploitation ─────────────────────────────────────
+    "# Phase 7: Machine Exploitation"
     "S|bin|nmap|nmap|pacman"
     "S|bin|searchsploit|exploitdb|pacman"
 
-    # ── Phase 8: Web Exploitation ─────────────────────────────────────────
+    "# Phase 8: Web Exploitation"
     "M|bin|whatweb|whatweb|pacman"
     "M|bin|ffuf|ffuf|pacman"
     "S|bin|nikto|nikto|pacman"
     "S|bin|wpscan|wpscan|pacman"
     "S|bin|git-dumper|git-dumper|pacman"
 
-    # ── Phase 9: Network Traffic Analysis ─────────────────────────────────
+    "# Phase 9: Network Traffic Analysis"
     "M|bin|tshark|wireshark-cli|pacman"
     "X|bin|zeek|zeek|pacman"
 
-    # ── Phase 10: OSINT ───────────────────────────────────────────────────
+    "# Phase 10: OSINT"
     "S|bin|whois|whois|pacman"
     "S|bin|dig|bind|pacman"
     "X|bin|sherlock|sherlock|pacman"
 
-    # ── Phase 11: Misc ────────────────────────────────────────────────────
+    "# Phase 11: Misc"
     "X|bin|zbarimg|zbar|pacman"
 )
 

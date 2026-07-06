@@ -1,7 +1,7 @@
 bootstrap-report.txt — TASK-SETUP-001
-Generated : 2026-07-03T03:41:54Z
+Generated : 2026-07-06T02:16:32Z
 Host      : serv-always
-OS        : Linux 7.0.14-arch1-1
+OS        : Linux 7.1.2-arch3-1
 Pacman    : 
 Ruby/gem  : 3.6.9
 pip       : pip 26.1.2 from /usr/lib/python3.14/site-packages/pip (python 3.14)
@@ -10,6 +10,28 @@ Legend : [OK]  = present/installed    [!!] = missing
 Tier   : Must-have / Should-have / Stretch
 Install: re-run with --install to auto-install missing tools
 ────────────────────────────────────────────────────────────────────────────────
+
+── Core / universal ──
+
+── Phase 2: Forensics ──
+
+── Phase 3: Steganography ──
+
+── Phase 4: Cryptography ──
+
+── Phase 5: Reverse Engineering ──
+
+── Phase 6: Binary Exploitation ──
+
+── Phase 7: Machine Exploitation ──
+
+── Phase 8: Web Exploitation ──
+
+── Phase 9: Network Traffic Analysis ──
+
+── Phase 10: OSINT ──
+
+── Phase 11: Misc ──
 
 [OK]  Must-have    | PRESENT | file | file-5.48 | pacman:file
 [OK]  Must-have    | PRESENT | fzf | 0.73.1 (ce4bef75) | pacman:fzf
@@ -35,8 +57,8 @@ Install: re-run with --install to auto-install missing tools
 [OK]  Should-have  | PRESENT | steghide | steghide version 0.5.1 | pacman:steghide
 [OK]  Should-have  | PRESENT | sox | sox: SoX_ng v14.8.0.1 | pacman:sox
 [OK]  Should-have  | PRESENT | ffmpeg | ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers | pacman:ffmpeg
-[OK]  Must-have    | PRESENT | Pillow | 12.2.0 | pip:Pillow
-[OK]  Should-have  | PRESENT | RsaCtfTool | (version unknown) | pacman:rsactftool
+[OK]  Must-have    | PRESENT | Pillow | 12.3.0 | pip:Pillow
+[!!]  Should-have  | MISSING | RsaCtfTool | - | pacman:rsactftool
 [OK]  Should-have  | PRESENT | xortool | 1.1.0 | pacman:xortool
 [OK]  Should-have  | PRESENT | hash-identifier | (version unknown) | pacman:hash-identifier
 [OK]  Should-have  | PRESENT | hashid | hashID v3.2.0-dev by c0re (https://github.com/psypanda/hashID) | pacman:hashid
@@ -48,7 +70,7 @@ Install: re-run with --install to auto-install missing tools
 [OK]  Should-have  | PRESENT | r2 | radare2 6.1.4 +35891 abi:83 @ linux-x86_64 | pacman:radare2
 [OK]  Should-have  | PRESENT | strace | strace -- version 7.0 | pacman:strace
 [OK]  Should-have  | PRESENT | ltrace | ltrace 0.8.1 | pacman:ltrace
-[OK]  Should-have  | PRESENT | ldd | (version unknown) | pacman:glibc
+[OK]  Should-have  | PRESENT | ldd | ldd (GNU libc) 2.43 | pacman:glibc
 [OK]  Should-have  | PRESENT | afl-fuzz | afl-fuzz++5.00c | pacman:afl++
 [OK]  Should-have  | PRESENT | honggfuzz | honggfuzz 2.6 | pacman:honggfuzz
 [OK]  Should-have  | PRESENT | one_gadget | 1.10.0 | gem:one_gadget
@@ -59,11 +81,11 @@ Install: re-run with --install to auto-install missing tools
 [OK]  Should-have  | PRESENT | searchsploit | (version unknown) | pacman:exploitdb
 [OK]  Must-have    | PRESENT | whatweb | WhatWeb version 0.6.4 ( https://morningstarsecurity.com/research/whatweb/ ) | pacman:whatweb
 [OK]  Must-have    | PRESENT | ffuf | ffuf version: 2.1.0-dev | pacman:ffuf
-[OK]  Should-have  | PRESENT | nikto | Unknown option: version | pacman:nikto
+[OK]  Should-have  | PRESENT | nikto | Nikto 2.6.0 (LW 2.5) | pacman:nikto
 [OK]  Should-have  | PRESENT | wpscan | _______________________________________________________________ | pacman:wpscan
 [OK]  Should-have  | PRESENT | git-dumper | (version unknown) | pacman:git-dumper
 [OK]  Must-have    | PRESENT | tshark | TShark (Wireshark) 4.7.1. | pacman:wireshark-cli
-[OK]  Stretch      | PRESENT | zeek | zeek version 9.0.0-dev.513 | pacman:zeek
+[OK]  Stretch      | PRESENT | zeek | zeek version 9.0.0-dev.533 | pacman:zeek
 [OK]  Should-have  | PRESENT | whois | バージョン 5.6.6. | pacman:whois
 [OK]  Should-have  | PRESENT | dig | (version unknown) | pacman:bind
 [OK]  Stretch      | PRESENT | sherlock | Sherlock v0.16.0 | pacman:sherlock
