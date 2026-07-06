@@ -108,7 +108,7 @@ INTROSPECTION_QUERY='{"query":"query IntrospectionQuery { __schema { queryType {
 
 if ! command -v jq &> /dev/null; then
     log_warn "web_graphql.sh: jq is required but not installed."
-    exit 1
+    exit 2
 fi
 
 FOUND_SCHEMA=0

@@ -37,6 +37,55 @@ echo "mocked nikto output"
 EOF
 chmod +x "$MOCK_DIR/nikto"
 
+cat << 'EOF' > "$MOCK_DIR/jq"
+#!/bin/sh
+if [ "$1" = "-n" ]; then
+    shift
+    content=""
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "--arg" ] && [ "$2" = "content" ]; then
+            content="$3"
+            shift 3
+        else
+            shift
+        fi
+    done
+    printf '{\n  "content": "%s"\n}\n' "$content"
+    exit 0
+fi
+
+is_raw=0
+for arg in "$@"; do
+    if [ "$arg" = "-r" ]; then
+        is_raw=1
+    fi
+done
+
+input=""
+if [ ! -t 0 ]; then
+    input=$(cat)
+fi
+
+if [ -n "$input" ]; then
+    if [ "$is_raw" -eq 1 ]; then
+        case "$*" in
+            *select*)
+                echo "- Type: Admin"
+                echo "  Fields: id, password"
+                ;;
+            *)
+                echo "$input"
+                ;;
+        esac
+    else
+        echo "$input"
+    fi
+else
+    echo "{}"
+fi
+EOF
+chmod +x "$MOCK_DIR/jq"
+
 # Prepend mocks to PATH
 export PATH="$MOCK_DIR:$PATH"
 
