@@ -29,7 +29,7 @@ log_info "network_usb_hid.sh: USB Packet Capture detected. Extracting HID keystr
 if ! command -v tshark &> /dev/null; then
     log_warn "network_usb_hid.sh: tshark not found. Cannot extract USB data."
     echo "tshark is required for USB extraction." > "$OUT_FILE"
-    exit 1
+    exit 2
 fi
 
 PYTHON_SCRIPT="${SCRIPT_DIR}/../lib/usb_hid_parser.py"
@@ -46,7 +46,14 @@ echo "---------------------------------------------------------" >> "$OUT_FILE"
 log_info "network_usb_hid.sh: Running tshark to extract HID payloads..."
 
 # Field name varies based on wireshark version (usb.capdata vs usbhid.data vs usb.data)
-HID_DATA=$(tshark -r "$CHALLENGE" -Y 'usb.capdata || usbhid.data || usb.data' -T fields -e usb.capdata -e usbhid.data -e usb.data 2>/dev/null | sed -e 's/^[[:space:]]*//' | grep -v '^$')
+FIELDS=(-e usb.capdata -e usbhid.data)
+FILTER="usb.capdata || usbhid.data"
+if tshark -G fields 2>/dev/null | grep -q -E $'\tusb\.data\t' 2>/dev/null; then
+    FIELDS+=(-e usb.data)
+    FILTER="${FILTER} || usb.data"
+fi
+
+HID_DATA=$(tshark -r "$CHALLENGE" -Y "$FILTER" -T fields "${FIELDS[@]}" 2>/dev/null | sed -e 's/^[[:space:]]*//' | grep -v '^$')
 
 if [[ -z "$HID_DATA" ]]; then
     log_warn "network_usb_hid.sh: No HID capture data found in pcap."

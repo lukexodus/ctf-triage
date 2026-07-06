@@ -59,7 +59,7 @@ fi
 
 # 1. Extract frames (1 fps, up to max 100 frames to prevent infinite extraction on huge videos)
 log_info "stego_video.sh: extracting frames (1 fps) to ${FRAMES_DIR}..."
-ffmpeg -i "$CHALLENGE" -vf fps=1 -vframes 100 "${FRAMES_DIR}/frame_%04d.png" >/dev/null 2>&1 || true
+ffmpeg -y -i "$CHALLENGE" -vf fps=1 -vframes 100 "${FRAMES_DIR}/frame_%04d.png" >/dev/null 2>&1 || true
 
 # Check if frames were extracted
 FRAME_COUNT=$(find "$FRAMES_DIR" -type f -name "*.png" | wc -l)
@@ -98,14 +98,14 @@ echo "=== TASK-STEGO-005: Subtitle/Metadata Check ===" > "$SUB_OUT"
 echo "Target: ${CHALLENGE}" >> "$SUB_OUT"
 
 # Dump global metadata
-ffmpeg -i "$CHALLENGE" -f ffmetadata "${LOOT_DIR}/ffmetadata.txt" >/dev/null 2>&1 || true
+ffmpeg -y -i "$CHALLENGE" -f ffmetadata "${LOOT_DIR}/ffmetadata.txt" >/dev/null 2>&1 || true
 if [[ -f "${LOOT_DIR}/ffmetadata.txt" ]]; then
     echo "--- Metadata ---" >> "$SUB_OUT"
     cat "${LOOT_DIR}/ffmetadata.txt" >> "$SUB_OUT"
 fi
 
 # Attempt to extract subtitles if any exist (map 0:s extracts all subtitles to an srt, might fail if none)
-ffmpeg -i "$CHALLENGE" -map 0:s? -c:s srt "${LOOT_DIR}/subs.srt" >/dev/null 2>&1 || true
+ffmpeg -y -i "$CHALLENGE" -map 0:s? -c:s srt "${LOOT_DIR}/subs.srt" >/dev/null 2>&1 || true
 if [[ -s "${LOOT_DIR}/subs.srt" ]]; then
     echo "--- Subtitle Track ---" >> "$SUB_OUT"
     cat "${LOOT_DIR}/subs.srt" >> "$SUB_OUT"

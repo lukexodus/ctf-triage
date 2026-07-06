@@ -90,7 +90,7 @@ import json
 from datetime import datetime
 
 try:
-    data = json.loads('''$RESPONSE''')
+    data = json.load(sys.stdin)
 except Exception as e:
     print(f'Error parsing JSON response: {e}')
     sys.exit(1)
@@ -133,7 +133,7 @@ for row in rows:
     print(f'[{date_str}] Status: {statuscode} | MIME: {mimetype} | Digest: {digest}')
     print(f'  URL: {wayback_url}')
     print()
-" >> "$OUT_FILE" 2>/dev/null || {
+" <<< "$RESPONSE" >> "$OUT_FILE" 2>/dev/null || {
     log_warn "osint_wayback.sh: Python formatter failed, dumping raw response."
     echo "$RESPONSE" >> "$OUT_FILE"
 }

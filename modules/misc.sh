@@ -17,6 +17,11 @@ CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
 
+if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
+    log_warn "misc.sh: ${CHALLENGE} is not a valid file (exit 2)"
+    exit 2
+fi
+
 mkdir -p "$LOOT_DIR"
 
 log_info "Starting MISC triage on $(basename "$CHALLENGE")"

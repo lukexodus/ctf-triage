@@ -30,7 +30,7 @@ fi
 
 if ! command -v r2 &> /dev/null; then
     log_warn "rev_disasm.sh: radare2 not found in PATH. Cannot run disassembly dump."
-    exit 1
+    exit 2
 fi
 
 log_info "rev_disasm.sh: Extracting functions with radare2 (TASK-REV-002)..."

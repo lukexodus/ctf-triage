@@ -60,7 +60,7 @@ def parse_usb_hid(input_data):
         for k in newly_pressed:
             if k in KEY_MAPPING:
                 char = KEY_MAPPING[k]
-                if char.startswith('['):
+                if char.startswith('[') and len(char) > 1:
                     out += char
                 else:
                     if shift_pressed:
