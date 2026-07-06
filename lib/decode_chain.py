@@ -352,8 +352,8 @@ def main() -> int:
     # If --extract is used, try individual long tokens
     if args.extract:
         for token in set(re.findall(rb'\S{16,}', data)):
-            # Skip if it's the exact same as the whole file
-            if token == data:
+            # Skip if it's the exact same as the whole file (stripping trailing whitespace)
+            if token.strip() == data.strip():
                 continue
             tok_dec, tok_chain = decode_chain(
                 token, 
