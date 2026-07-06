@@ -9,40 +9,39 @@
 
 ## Table of Contents
 
-- [L47–L191] Phase 1 — Core Backbone — Central orchestration layer, dependency bootstrapping, parallel test runners, logging, flag checkers, and resume/bundle processing tools.
-  - [L49–L62] TASK-SETUP-001 — Dependency bootstrap & check — Checks for all required external CLI tools and dependencies and generates a setup status report.
-  - [L63–L76] TASK-CORE-001 — ctf.sh orchestrator — Main interactive CLI entry point utilizing fzf for challenge categorization and runner dispatch.
-  - [L77–L90] TASK-CORE-002 — identify.sh — Performs fast file-type, metadata, and entropy scans to identify the correct challenge category.
-  - [L91–L104] TASK-CORE-003 — runner.sh — Helper script executing multiple sub-tools in parallel with process-level timeouts and log aggregation.
-  - [L105–L118] TASK-CORE-004 — logging.sh — Standardized logging utility writing timestamped event histories to session.log files.
-  - [L119–L132] TASK-CORE-005 — flaghunt.sh — Background filesystem watcher scanning generated outputs for flag regex patterns and nested encodings.
-  - [L133–L146] TASK-CORE-006 — notify.sh — Dispatches desktop notifications and optional webhook alerts upon flag detection or module failure.
-  - [L147–L161] TASK-CORE-007 — Cross-category lead scoring *(added v0.3)* — Aggregates and prioritizes reverse engineering and pwn signals into a single ranked report.
-  - [L162–L175] TASK-CORE-008 — Resume / idempotent re-run support *(added v0.5)* — Utilizes sentinel files to skip successfully completed module sub-tools during re-execution.
-  - [L176–L191] TASK-CORE-009 — Multi-file bundle pre-processing *(added v0.5)* — Extracts multi-file challenge archives and runs pre-category identification across all contents.
-- [L192–L265] Phase 2 — Forensics — File carving, document structure analysis, memory/disk image forensics, and encrypted container sweeps.
-- [L266–L339] Phase 3 — Steganography — Image, audio, video stego sweeps, passphrase cracking, and appended data analysis.
-- [L340–L455] Phase 4 — Cryptography — Encoding decoding chains, classical cipher solving, weak RSA attacks, XOR, hash cracking, and JWT/padding-oracle/length-extension wrappers.
-  - [L342–L355] TASK-CRYPTO-001 — Encoding auto-decode chain — Recursively decodes standard nested encoding layers with built-in path tracing and depth limits.
-  - [L356–L369] TASK-CRYPTO-002 — Classical cipher sweep — Automates Vigenere, Caesar, and simple substitution attacks using English frequency analysis.
-  - [L370–L383] TASK-CRYPTO-003 — RSA weak-key attack pass — Runs common local RSA factoring attacks and queries public online modulus databases.
-  - [L384–L397] TASK-CRYPTO-004 — XOR analysis — Wraps xortool and fallback scripts to break single-byte and repeating-key XOR plaintexts.
-  - [L398–L411] TASK-CRYPTO-005 — Hash/JWT quick-attempt pass — Identifies hashes, runs time-boxed wordlist cracking, and checks JWTs for secret or algorithm issues.
-  - [L412–L425] TASK-CRYPTO-006 — Archive password cracking *(added v0.5)* — Extracts crackable hashes from encrypted ZIP/RAR/7z archives and runs wordlist cracking.
-  - [L426–L439] TASK-CRYPTO-007 — Padding oracle attack wrapper *(added v0.5)* — Automates CBC padding-oracle decryption using configurable validation rules against target endpoints.
-  - [L440–L455] TASK-CRYPTO-008 — Hash-length-extension attack wrapper *(added v0.5)* — Forges valid MAC hashes against vulnerable algorithms given guessed or known secret lengths.
-- [L456–L530] Phase 5 — Reverse Engineering — Packer detection, headless disassembler dumps, dynamic trace execution, and automated UPX/fuzzing tools.
-- [L531–L605] Phase 6 — Binary Exploitation — checksec checks, dynamic linker patching, one_gadget enumeration, exploit scaffolding, and symbolic execution.
-- [L606–L667] Phase 7 — Machine Exploitation — Host-level network port scanning, service version identification, vulnerability search, and share enumeration.
-- [L668–L755] Phase 8 — Web Exploitation — Web technology fingerprinting, content discovery, vulnerability scanning, git disclosure, and GraphQL introspection.
-- [L756–L815] Phase 9 — Network Traffic Analysis — Protocol statistics, object and credential carving from pcaps, and USB HID keystroke reconstruction.
-- [L816–L875] Phase 10 — OSINT — EXIF metadata mapping, domain WHOIS/DNS queries, username correlation checks, and Wayback Machine snapshot searches.
-- [L876–L921] Phase 11 — Misc — Generic encoding fallback scans, exposed git/backup directories, QR code reading, and esolang heuristic checks.
-- [L922–L934] Phase 12 — Candidate categories, deliberately not committed *(added v0.5)* — Details on Mobile, Blockchain, Cloud, and IoT firmware categories explicitly deferred from scope.
-- [L935–L949] Open items for sign-off — Centralized checklist of scope boundaries, unverified tools, priority tiers, and judgment calls needing review.
+- [L46–L190] Phase 1 — Core Backbone — Central orchestration layer, dependency bootstrapping, parallel test runners, logging, flag checkers, and resume/bundle processing tools.
+  - [L48–L61] TASK-SETUP-001 — Dependency bootstrap & check — Checks for all required external CLI tools and dependencies and generates a setup status report.
+  - [L62–L75] TASK-CORE-001 — ctf.sh orchestrator — Main interactive CLI entry point utilizing fzf for challenge categorization and runner dispatch.
+  - [L76–L89] TASK-CORE-002 — identify.sh — Performs fast file-type, metadata, and entropy scans to identify the correct challenge category.
+  - [L90–L103] TASK-CORE-003 — runner.sh — Helper script executing multiple sub-tools in parallel with process-level timeouts and log aggregation.
+  - [L104–L117] TASK-CORE-004 — logging.sh — Standardized logging utility writing timestamped event histories to session.log files.
+  - [L118–L131] TASK-CORE-005 — flaghunt.sh — Background filesystem watcher scanning generated outputs for flag regex patterns and nested encodings.
+  - [L132–L145] TASK-CORE-006 — notify.sh — Dispatches desktop notifications and optional webhook alerts upon flag detection or module failure.
+  - [L146–L160] TASK-CORE-007 — Cross-category lead scoring *(added v0.3)* — Aggregates and prioritizes reverse engineering and pwn signals into a single ranked report.
+  - [L161–L174] TASK-CORE-008 — Resume / idempotent re-run support *(added v0.5)* — Utilizes sentinel files to skip successfully completed module sub-tools during re-execution.
+  - [L175–L190] TASK-CORE-009 — Multi-file bundle pre-processing *(added v0.5)* — Extracts multi-file challenge archives and runs pre-category identification across all contents.
+- [L191–L264] Phase 2 — Forensics — File carving, document structure analysis, memory/disk image forensics, and encrypted container sweeps.
+- [L265–L338] Phase 3 — Steganography — Image, audio, video stego sweeps, passphrase cracking, and appended data analysis.
+- [L339–L454] Phase 4 — Cryptography — Encoding decoding chains, classical cipher solving, weak RSA attacks, XOR, hash cracking, and JWT/padding-oracle/length-extension wrappers.
+  - [L341–L354] TASK-CRYPTO-001 — Encoding auto-decode chain — Recursively decodes standard nested encoding layers with built-in path tracing and depth limits.
+  - [L355–L368] TASK-CRYPTO-002 — Classical cipher sweep — Automates Vigenere, Caesar, and simple substitution attacks using English frequency analysis.
+  - [L369–L382] TASK-CRYPTO-003 — RSA weak-key attack pass — Runs common local RSA factoring attacks and queries public online modulus databases.
+  - [L383–L396] TASK-CRYPTO-004 — XOR analysis — Wraps xortool and fallback scripts to break single-byte and repeating-key XOR plaintexts.
+  - [L397–L410] TASK-CRYPTO-005 — Hash/JWT quick-attempt pass — Identifies hashes, runs time-boxed wordlist cracking, and checks JWTs for secret or algorithm issues.
+  - [L411–L424] TASK-CRYPTO-006 — Archive password cracking *(added v0.5)* — Extracts crackable hashes from encrypted ZIP/RAR/7z archives and runs wordlist cracking.
+  - [L425–L438] TASK-CRYPTO-007 — Padding oracle attack wrapper *(added v0.5)* — Automates CBC padding-oracle decryption using configurable validation rules against target endpoints.
+  - [L439–L454] TASK-CRYPTO-008 — Hash-length-extension attack wrapper *(added v0.5)* — Forges valid MAC hashes against vulnerable algorithms given guessed or known secret lengths.
+- [L455–L529] Phase 5 — Reverse Engineering — Packer detection, headless disassembler dumps, dynamic trace execution, and automated UPX/fuzzing tools.
+- [L530–L604] Phase 6 — Binary Exploitation — checksec checks, dynamic linker patching, one_gadget enumeration, exploit scaffolding, and symbolic execution.
+- [L605–L666] Phase 7 — Machine Exploitation — Host-level network port scanning, service version identification, vulnerability search, and share enumeration.
+- [L667–L754] Phase 8 — Web Exploitation — Web technology fingerprinting, content discovery, vulnerability scanning, git disclosure, and GraphQL introspection.
+- [L755–L814] Phase 9 — Network Traffic Analysis — Protocol statistics, object and credential carving from pcaps, and USB HID keystroke reconstruction.
+- [L815–L874] Phase 10 — OSINT — EXIF metadata mapping, domain WHOIS/DNS queries, username correlation checks, and Wayback Machine snapshot searches.
+- [L875–L920] Phase 11 — Misc — Generic encoding fallback scans, exposed git/backup directories, QR code reading, and esolang heuristic checks.
+- [L921–L933] Phase 12 — Candidate categories, deliberately not committed *(added v0.5)* — Details on Mobile, Blockchain, Cloud, and IoT firmware categories explicitly deferred from scope.
+- [L934–L948] Open items for sign-off — Centralized checklist of scope boundaries, unverified tools, priority tiers, and judgment calls needing review.
 
 ---
-
 
 ## Phase 1 — Core Backbone
 
@@ -185,7 +184,7 @@
 **Non-Goals:** Does not attempt to guess which extracted member is "the real challenge" — presents all of them via the manifest and leaves category selection (fzf, per TASK-CORE-001) to the human either way.
 **Assumptions / Unverified Deps:** Per CONTRACT.md §0.
 **Priority:** Should-have. [Inference] Tempting to call this Must-have given how foundational the gap is, but a manual workaround already exists today (unzip by hand, then run the tool per extracted file) — that workaround is exactly why this doesn't meet the "build even if regionals is days away" bar the way, say, TASK-SETUP-001 does.
-**Recommended model:** Sonnet Thinking — Tier 3 (foundational — touches `ctf.sh`/`identify.sh` dispatch that other tasks assume runs once, cleanly, per challenge).
+**Recommended model:** Sonnet Thinking — Tier 3 (foundational — touches `ctfd.sh`/`identify.sh` dispatch that other tasks assume runs once, cleanly, per challenge).
 
 ---
 

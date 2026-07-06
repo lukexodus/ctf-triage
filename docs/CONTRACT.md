@@ -6,20 +6,19 @@
 
 ## Table of Contents
 
-- [L24–L37] 0. How to read this document (and the task list) — Guidance on distinguishing design decisions from checkable claims, unverified tools, and environment assumptions.
-- [L38–L80] 1. Directory layout — Complete repository directory structure mapping orchestrator, config, module scripts, and output loot folders.
-- [L81–L101] 2. Module interface contract — Standard inputs, outputs, exit codes, and side effects required for all modules and scripts.
-- [L102–L105] 3. Task ID scheme — Unique task identifier structure and numbering preservation policy.
-- [L106–L119] 4. Config schemas — Required formats and placeholders for flag regex patterns and notification webhook configurations.
-- [L120–L135] 5. Language choice per component — Logic split rules, using bash for tool wrapping and Python for unsafe/algorithmic modules.
-- [L136–L139] 6. Notification — Trigger conditions and webhook execution behavior for flag discovery and error alerts.
-- [L140–L145] 7. Priority tiers (used throughout MASTER-TASKLIST.md) — Criteria definitions for Must-have, Should-have, and Stretch tasks.
-- [L146–L151] 8. Python component packaging — Dependency rules and package manager selection heuristics for external libraries.
-- [L152–L160] 9. Scope boundary: lead-generation only (added v0.3) — Limits automated fuzzing and symbolic execution to surfacing leads without automated exploitation.
-- [L161–L175] 10. Recommended model per task (added v0.4) — Complexity-based model routing mapping specific Gemini, Sonnet, and Opus variants to tasks.
+- [L23–L36] 0. How to read this document (and the task list) — Guidance on distinguishing design decisions from checkable claims, unverified tools, and environment assumptions.
+- [L37–L79] 1. Directory layout — Complete repository directory structure mapping orchestrator, config, module scripts, and output loot folders.
+- [L80–L100] 2. Module interface contract — Standard inputs, outputs, exit codes, and side effects required for all modules and scripts.
+- [L101–L104] 3. Task ID scheme — Unique task identifier structure and numbering preservation policy.
+- [L105–L118] 4. Config schemas — Required formats and placeholders for flag regex patterns and notification webhook configurations.
+- [L119–L134] 5. Language choice per component — Logic split rules, using bash for tool wrapping and Python for unsafe/algorithmic modules.
+- [L135–L138] 6. Notification — Trigger conditions and webhook execution behavior for flag discovery and error alerts.
+- [L139–L144] 7. Priority tiers (used throughout MASTER-TASKLIST.md) — Criteria definitions for Must-have, Should-have, and Stretch tasks.
+- [L145–L150] 8. Python component packaging — Dependency rules and package manager selection heuristics for external libraries.
+- [L151–L159] 9. Scope boundary: lead-generation only (added v0.3) — Limits automated fuzzing and symbolic execution to surfacing leads without automated exploitation.
+- [L160–L174] 10. Recommended model per task (added v0.4) — Complexity-based model routing mapping specific Gemini, Sonnet, and Opus variants to tasks.
 
 ---
-
 
 ## 0. How to read this document (and the task list)
 

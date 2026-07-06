@@ -6,3 +6,5 @@ loot/
 
 lib/__pycache__
 >*
+
+*.png
