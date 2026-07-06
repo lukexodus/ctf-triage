@@ -20,7 +20,7 @@ def check_jwt(token, wordlist_path=None):
         header_json = b64url_decode(parts[0]).decode('utf-8', errors='ignore')
         header = json.loads(header_json)
         payload_json = b64url_decode(parts[1]).decode('utf-8', errors='ignore')
-        payload = json.loads(payload_json)
+        json.loads(payload_json)
     except Exception as e:
         return False, f"Failed to parse JWT header/payload: {e}"
         

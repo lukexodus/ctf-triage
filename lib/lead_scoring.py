@@ -152,21 +152,21 @@ def parse_r2(path: str) -> tuple[list[dict], bool]:
                 if _HIGH_INTEREST_NAMES.search(name):
                     score  = WEIGHTS["r2_high_interest"]
                     reason = (
-                        f"Function name matches high-interest pattern "
-                        f"(win/flag/shell/check/…) — this is the kind of function "
-                        f"angr symbex also targets; worth inspecting the disassembly"
+                        "Function name matches high-interest pattern "
+                        "(win/flag/shell/check/…) — this is the kind of function "
+                        "angr symbex also targets; worth inspecting the disassembly"
                     )
                 elif _VULN_PRIMITIVES.search(name):
                     score  = WEIGHTS["r2_vuln_primitive"]
                     reason = (
-                        f"Function name matches a known-dangerous primitive "
-                        f"— confirm the call site for input-length constraints"
+                        "Function name matches a known-dangerous primitive "
+                        "— confirm the call site for input-length constraints"
                     )
                 else:
                     score  = WEIGHTS["r2_other_named"]
                     reason = (
-                        f"Non-standard function surfaced by r2's analysis pass "
-                        f"— lower priority; cross-check with disassembly body"
+                        "Non-standard function surfaced by r2's analysis pass "
+                        "— lower priority; cross-check with disassembly body"
                     )
 
                 # Bonus: was it in the Prioritized set?
@@ -249,7 +249,6 @@ def parse_symbex(path: str) -> tuple[list[dict], bool]:
 
             m = _SYMBEX_SOLVED_RE.search(stripped)
             if m:
-                detail = (m.group(1) or m.group(2) or "").strip()
                 leads.append(_lead(
                     source  = "symbex_report (TASK-PWN-004)",
                     content = stripped,
@@ -287,7 +286,7 @@ def write_report(
     loot_dir: str,
     leads: list[dict],
     sources_present: dict[str, bool],
-    sources_tried: list[str],
+    sources_tried: list[tuple[str, str]],
 ) -> int:
     """Write leads_ranked.out.  Returns 0 on success, 2 on I/O error."""
     out_path = os.path.join(loot_dir, "leads_ranked.out")
@@ -320,7 +319,7 @@ def write_report(
         w("target states — or simply that none of the three input files exist yet.")
     else:
         w(f"Total leads : {len(leads)}")
-        w(f"(Sorted by score, highest first)")
+        w("(Sorted by score, highest first)")
         w("")
         for rank, lead in enumerate(leads, start=1):
             w(f"[{rank:>3}]  Score {lead['score']:>3}  |  {lead['source']}")
