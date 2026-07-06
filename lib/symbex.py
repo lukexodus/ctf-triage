@@ -144,7 +144,7 @@ def run_symbex(binary_path: str, loot_dir: str, time_limit: int, state_limit: in
             emit(f"[EXPLOSION] State count exceeded {state_limit}. "
                  f"Active addresses: {[hex(a) for a in sorted(top_addrs)][:10]}")
             # Prune to avoid run-away memory use; keep 20 most recent
-            simgr.active = simgr.active[:20]
+            simgr.active = simgr.active[-20:]
 
         # Move forward one step
         try:
