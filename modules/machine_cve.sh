@@ -44,7 +44,7 @@ while read -r port state service desc; do
     desc_clean=$(echo "$desc" | sed 's/([^)]*)//g')
     
     # Extract product (words before first digit) and version (first word with digit)
-    words=($desc_clean)
+    read -r -a words <<< "$desc_clean"
     product=""
     version=""
     for w in "${words[@]}"; do
