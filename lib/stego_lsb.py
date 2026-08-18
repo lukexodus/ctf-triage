@@ -21,10 +21,18 @@ def bits_to_bytes(bit_str):
 
 def find_strings(byte_array, mode):
     printable = set(b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ \t\n\r")
-    clean_bytes = bytes([b for b in byte_array if b in printable])
-    text = clean_bytes.decode('ascii', errors='ignore')
-    
-    matches = re.findall(r'[ -~]{12,}', text)
+    current = bytearray()
+    matches = []
+    for b in byte_array:
+        if b in printable:
+            current.append(b)
+        else:
+            if len(current) >= 12:
+                matches.append(current.decode('ascii', errors='ignore'))
+            current = bytearray()
+    if len(current) >= 12:
+        matches.append(current.decode('ascii', errors='ignore'))
+
     if matches:
         print(f"[{mode} LSB] Found potential strings:")
         for m in matches[:10]:
