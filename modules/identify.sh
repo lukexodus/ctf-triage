@@ -32,6 +32,9 @@ if [[ ! -e "$CHALLENGE" ]]; then
     exit 1
 fi
 
+CHALLENGE="$(realpath "$CHALLENGE")"
+LOOT_DIR="$(realpath "$LOOT_DIR")"
+
 OUT="${LOOT_DIR}/identify.out"
 : > "$OUT"   # truncate/create
 
