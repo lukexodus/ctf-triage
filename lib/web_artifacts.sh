@@ -38,7 +38,21 @@ check_hidden_artifacts() {
                 echo "[!] Found remote backup file at $file_url" >> "$out_file"
             fi
         done
+    elif [[ -f "$target" ]]; then
+        # Local plain file — check the file's own name against the same
+        # backup-pattern set the directory branch above already uses.
+        local base
+        base="$(basename "$target")"
+        echo "[*] Checking filename against backup patterns..." >> "$out_file"
+        case "$base" in
+            *.bak|*.old|*.swp|*~|.DS_Store)
+                echo "[!] Target filename matches a backup-file pattern: $base" >> "$out_file"
+                ;;
+            *)
+                echo "[-] Filename does not match any known backup pattern." >> "$out_file"
+                ;;
+        esac
     else
-        echo "[-] Target is neither a local directory nor a URL." >> "$out_file"
+        echo "[-] Target is neither a local directory, a URL, nor a file." >> "$out_file"
     fi
 }

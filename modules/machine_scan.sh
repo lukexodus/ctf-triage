@@ -31,6 +31,7 @@ LOOT_DIR="${2:?Usage: $0 <host_or_host:port> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
 
 NMAP_OUT="${LOOT_DIR}/nmap.out"
+NMAP_STDERR_OUT="${LOOT_DIR}/nmap_stderr.out"
 NMAP_FULL="${NMAP_FULL:-0}"   # set to 1 externally to enable the full-port escalation
 
 mkdir -p "$LOOT_DIR"
@@ -158,8 +159,21 @@ log_info "machine_scan.sh: running: nmap ${NMAP_ARGS[*]} $HOST"
     echo "---"
 } >> "$NMAP_OUT"
 
+# NOTE: nmap's own stdout/stderr is captured separately (NMAP_STDERR_OUT)
+# rather than appended to $NMAP_OUT, to avoid two independent write
+# mechanisms (-oN's own file write, plus a shell stdout redirect)
+# targeting the same file. Whether the ORIGINAL combined-write pattern
+# actually caused duplicate port-table entries in $NMAP_OUT (and
+# therefore duplicate searchsploit/credential-probe rounds in
+# machine_cve.sh / machine_creds.sh, which both grep $NMAP_OUT for open
+# ports) was never confirmed against a real nmap run — this fix removes
+# the structural risk without confirming whether the original issue was
+# actually triggering. If stale duplicate-port symptoms are still
+# observed in machine_cve.sh/machine_creds.sh output after this fix,
+# that would indicate a different root cause and needs its own
+# investigation.
 ec=0
-nmap "${NMAP_ARGS[@]}" "$HOST" >> "$NMAP_OUT" 2>&1 || ec=$?
+nmap "${NMAP_ARGS[@]}" "$HOST" >> "$NMAP_STDERR_OUT" 2>&1 || ec=$?
 
 if [[ $ec -eq 0 ]]; then
     log_success "machine_scan.sh: nmap complete — see ${NMAP_OUT}"
