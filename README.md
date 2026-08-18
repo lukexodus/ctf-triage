@@ -99,7 +99,7 @@ Running `./ctf.sh` with no arguments, or with only a challenge argument, drops i
 
 | Key | Module | Label (as written in `ctf.sh`) |
 |---|---|---|
-| `forensics` | `forensics.sh` | Forensics — carving, extraction, PDF/Office, disk/memory image |
+| `forensics` | `forensics.sh` | Forensics — carving, extraction, PDF/Office, disk/memory image, encrypted containers |
 | `stego` | `stego.sh` | Steganography — zsteg, stegseek, audio spectrogram, trailing data |
 | `crypto` | `crypto.sh` | Cryptography — encoding chain, classical ciphers, RSA, XOR, hash/JWT |
 | `rev` | `rev.sh` | Reverse Engineering — static triage, r2 disasm, dynamic trace, fuzzing |

@@ -54,7 +54,7 @@ CAT_MODULES=(
     machine.sh web.sh network.sh osint.sh misc.sh
 )
 CAT_LABELS=(
-    "Forensics            — carving, extraction, PDF/Office, disk/memory image"
+    "Forensics            — carving, extraction, PDF/Office, disk/memory image, encrypted containers"
     "Steganography        — zsteg, stegseek, audio spectrogram, trailing data"
     "Cryptography         — encoding chain, classical ciphers, RSA, XOR, hash/JWT"
     "Reverse Engineering  — static triage, r2 disasm, dynamic trace, fuzzing"
@@ -68,7 +68,7 @@ CAT_LABELS=(
 
 # Per-category focus-area hints shown in the sub-picker (pipe-separated)
 declare -A CAT_HINTS
-CAT_HINTS[forensics]="(all — run full phase)|Static triage (file/exif/binwalk/entropy)|File carving (foremost/scalpel/bulk_extractor)|Document analysis (PDF/Office macros)|Disk or memory image (sleuthkit/volatility3)"
+CAT_HINTS[forensics]="(all — run full phase)|Static triage (file/exif/binwalk/entropy)|File carving (foremost/scalpel/bulk_extractor)|Document analysis (PDF/Office macros)|Disk or memory image (sleuthkit/volatility3)|Encrypted container ID (LUKS/BitLocker/VeraCrypt + john)"
 CAT_HINTS[stego]="(all — run full phase)|Image LSB sweep (zsteg + stego_lsb.py)|Passphrase brute-force (stegseek/steghide)|Audio spectrogram render (sox/ffmpeg)|Trailing/appended data analysis"
 CAT_HINTS[crypto]="(all — run full phase)|Encoding auto-decode chain|Classical cipher sweep (Caesar/Vigenère/IoC)|RSA weak-key attacks (RsaCtfTool + factordb)|XOR key-length analysis (xortool)|Hash identification + crack; JWT algorithm-confusion"
 CAT_HINTS[rev]="(all — run full phase)|Static triage (checksec/strings/UPX/packer ID)|Headless disassembly dump (radare2)|Dynamic trace — runnability check + strace/ltrace|Fuzzing lead-gen (afl++ / honggfuzz, time-boxed)"
