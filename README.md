@@ -194,7 +194,7 @@ CTF_DEEP_CRACK=0   # Set to 1 to fall back to system rockyou.txt and increase ti
 
 ### Re-running against a challenge already in progress
 
-Per `TASK-CORE-008` (`MASTER-TASKLIST.md` Phase 1), `runner.sh` supports resume/idempotent re-runs via a completion sentinel per sub-tool (written only on confirmed success, not merely because an output file exists). A `--force` flag bypasses sentinels and re-runs everything. **[Unverified]** I did not open `lib/runner.sh` directly in this pass to confirm the sentinel mechanism is implemented exactly as specced — this section reflects the task-list description, not a direct code read.
+Per `TASK-CORE-008` (`MASTER-TASKLIST.md` Phase 1), `runner.sh` supports resume/idempotent re-runs via a completion sentinel per sub-tool (written only on confirmed success, not merely because an output file exists). **[Confirmed]** `runner.sh` genuinely supports a `--force` flag that bypasses sentinels, but only when `runner.sh` is invoked directly in its own "PARALLEL BATCH" mode — `--force` is NOT currently exposed as a `./ctf.sh` command-line flag, and `ctf.sh`'s own module dispatch uses `runner.sh`'s "SIMPLE DISPATCH" mode, which does not have per-tool sentinel logic at all. In practice, there is currently no way to force a re-run of a sentinel-skipped sub-tool through the normal `./ctf.sh` workflow: either delete the relevant file(s) under that challenge's `.done/` directory manually, or invoke `lib/runner.sh` directly with `--force`, bypassing `ctf.sh`.
 
 ### Multi-file challenge bundles
 

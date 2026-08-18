@@ -57,7 +57,7 @@ This finishes in low single digits of seconds — it's a fast pass, not a thorou
 
 ## 2. Triage — reading `identify.out` and picking a category
 
-**The entropy line is your best pre-category signal, confirmed directly at `identify.sh` line 115/118.** Any offset flagged `!! HIGH ENTROPY offset=... entropy=...` (threshold: entropy > 0.9) is a strong hint toward Stego, Crypto, or "something's compressed/encrypted in here" — worth checking before you commit to a category based on file extension alone.
+**The entropy line is your best pre-category signal, confirmed directly at `identify.sh` line 112/121.** Any offset flagged `!! HIGH ENTROPY offset=... entropy=...` (threshold: entropy > 7.0) is a strong hint toward Stego, Crypto, or "something's compressed/encrypted in here" — worth checking before you commit to a category based on file extension alone.
 
 **Picking a category launches a two-level picker, confirmed directly at `ctf.sh` lines 111-149:** category first, then a "focus area" sub-hint (e.g., for Crypto: "RSA weak-key attacks," "XOR key-length analysis," or "(all — run full phase)").
 
