@@ -30,8 +30,8 @@ if [[ ! -f "$BINWALK_OUT" ]]; then
 fi
 
 log_info "stego_trailing.sh: Interpreting binwalk output for appended/trailing stego data."
-python3 "${SCRIPT_DIR}/../lib/stego_trailing.py" "$CHALLENGE" "$BINWALK_OUT" "${LOOT_DIR}/trailing_data.out" "$FLAG_PREFIX"
-EXIT_CODE=$?
+EXIT_CODE=0
+python3 "${SCRIPT_DIR}/../lib/stego_trailing.py" "$CHALLENGE" "$BINWALK_OUT" "${LOOT_DIR}/trailing_data.out" "$FLAG_PREFIX" || EXIT_CODE=$?
 
 if [[ $EXIT_CODE -eq 0 ]]; then
     log_success "stego_trailing.sh: Trailing data interpretation complete. Output saved to ${LOOT_DIR}/trailing_data.out"

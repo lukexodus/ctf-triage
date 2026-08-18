@@ -63,8 +63,8 @@ EOF
 fi
 
 log_info "stego_audio.sh: dispatching audio jobs to runner.sh"
-bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS"
-EXIT_CODE=$?
+EXIT_CODE=0
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || EXIT_CODE=$?
 
 log_info "stego_audio.sh: finished (exit=${EXIT_CODE})"
 exit "$EXIT_CODE"
