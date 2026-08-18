@@ -25,6 +25,9 @@ mkdir -p "$EXTRACT_DIR"
 
 log_info "pwn_setup.sh: Running PWN setup (TASK-PWN-001)..."
 
+CHECKSEC_FAILED=0
+PATCH_FAILED=0
+
 # 1. Checksec & Plain-language report
 if command -v checksec &> /dev/null; then
     if checksec --help 2>&1 | grep -q -- "--file"; then
@@ -60,10 +63,12 @@ if command -v checksec &> /dev/null; then
     else
         echo "- RELRO: No RELRO (The GOT is completely writable.)" >> "$CHECKSEC_OUT"
     fi
+    log_success "pwn_setup.sh: checksec complete. Output: ${CHECKSEC_OUT}"
 else
     echo "checksec not found." > "$CHECKSEC_OUT"
+    log_warn "pwn_setup.sh: checksec not found in PATH. Skipping."
+    CHECKSEC_FAILED=1
 fi
-log_success "pwn_setup.sh: checksec complete. Output: ${CHECKSEC_OUT}"
 
 # 2. Check for libc and patch
 # Find libc*.so* in the same directory as the challenge
@@ -95,24 +100,39 @@ if [[ -n "$LIBC_FILE" && -f "$LIBC_FILE" ]]; then
         CHAL_BASENAME=$(basename "$CHALLENGE_ABS")
         LIBC_BASENAME=$(basename "$LIBC_FILE")
         
-        set +e
+        PWNINIT_EXIT=0
         (
             cd "$EXTRACT_DIR"
             pwninit --bin "$CHAL_BASENAME" --libc "$LIBC_BASENAME" > pwninit.log 2>&1
-        )
-        set -e
-        log_success "pwn_setup.sh: pwninit complete. Check ${EXTRACT_DIR}/ for the patched binary (usually *_patched)."
+        ) || PWNINIT_EXIT=$?
+        if [[ "$PWNINIT_EXIT" -eq 0 ]]; then
+            log_success "pwn_setup.sh: pwninit complete. Check ${EXTRACT_DIR}/ for the patched binary (usually *_patched)."
+        else
+            log_warn "pwn_setup.sh: pwninit failed with exit code ${PWNINIT_EXIT}."
+            PATCH_FAILED=1
+        fi
     elif command -v patchelf &> /dev/null; then
         log_warn "pwn_setup.sh: pwninit not found. Fallback to basic patchelf patching..."
         cp "$CHALLENGE_ABS" "${EXTRACT_DIR}/$(basename "$CHALLENGE_ABS")_patched"
         cp "$LIBC_FILE" "${EXTRACT_DIR}/"
-        patchelf --set-rpath "$EXTRACT_DIR" "${EXTRACT_DIR}/$(basename "$CHALLENGE_ABS")_patched"
-        log_success "pwn_setup.sh: patchelf basic rpath patching complete in ${EXTRACT_DIR}/"
+        PATCHELF_EXIT=0
+        patchelf --set-rpath "$EXTRACT_DIR" "${EXTRACT_DIR}/$(basename "$CHALLENGE_ABS")_patched" || PATCHELF_EXIT=$?
+        if [[ "$PATCHELF_EXIT" -eq 0 ]]; then
+            log_success "pwn_setup.sh: patchelf basic rpath patching complete in ${EXTRACT_DIR}/"
+        else
+            log_warn "pwn_setup.sh: patchelf failed with exit code ${PATCHELF_EXIT}."
+            PATCH_FAILED=1
+        fi
     else
         log_warn "pwn_setup.sh: Neither pwninit nor patchelf found. Cannot patch binary."
+        PATCH_FAILED=1
     fi
 else
     log_info "pwn_setup.sh: No libc provided alongside the binary. Skipping patching."
+fi
+
+if [[ "$CHECKSEC_FAILED" -ne 0 || "$PATCH_FAILED" -ne 0 ]]; then
+    exit 1
 fi
 
 exit 0
