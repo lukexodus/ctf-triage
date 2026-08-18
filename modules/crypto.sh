@@ -57,7 +57,7 @@ if [[ $EXIT_CODE -eq 0 ]]; then
     DECODE_EXIT=0
 elif [[ $EXIT_CODE -eq 1 ]]; then
     # No decoding possible
-    log_info "crypto.sh: No reversible encodings detected (exit 2)"
+    log_info "crypto.sh: No reversible encodings detected (contract exit code 2)"
     DECODE_EXIT=2
 else
     log_warn "crypto.sh: Error running decode chain (exit $EXIT_CODE)"
