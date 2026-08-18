@@ -106,18 +106,22 @@ if command -v binwalk &>/dev/null; then
     ENTROPY_JSON="${LOOT_DIR}/binwalk_entropy.json"
     binwalk -E -l "$ENTROPY_JSON" "$CHALLENGE" &>/dev/null || true
     if [[ -f "$ENTROPY_JSON" ]]; then
-        printf '\n[entropy summary — offsets with entropy > 0.9 flagged as HIGH]\n'
+        printf '\n[entropy summary — offsets with entropy > 7.0 flagged as HIGH]\n'
         python3 -c "
 import json, sys
 try:
     data = json.load(open('${ENTROPY_JSON}'))
     rows = data if isinstance(data, list) else data.get('results', [])
-    found = [(r.get('offset',0), r.get('entropy',0)) for r in rows if float(r.get('entropy',0)) > 0.9]
+    found = []
+    for r in rows:
+        for block in r.get('Entropy', {}).get('blocks', []):
+            if float(block.get('entropy', 0)) > 7.0:
+                found.append((block.get('start', 0), float(block.get('entropy', 0))))
     if found:
         for off, ent in found:
             print(f'  !! HIGH ENTROPY  offset={off:#010x}  entropy={ent:.4f}')
     else:
-        print('  (no regions above 0.9 entropy threshold)')
+        print('  (no regions above 7.0 entropy threshold)')
 except Exception as e:
     print(f'  (entropy parse error: {e})')
 " 2>/dev/null || printf '  (entropy JSON parse skipped)\n'
