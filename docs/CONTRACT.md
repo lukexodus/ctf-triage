@@ -84,7 +84,10 @@ Every file under `modules/` and every script under `lib/` obeys this contract, r
 ```
 Input:   $1 = path to challenge artifact, OR host:port / URL string
          $2 = working/loot directory for this challenge
-         $3 = flag format prefix (optional; defaults to plain prefix derived from first pattern in config/flag_formats.txt)
+         $3 = flag-format prefix — a literal string, NOT a regex (optional;
+         defaults to config/flag_formats.txt; see that file's own
+         comment for why it stores full regexes while $3 itself only
+         ever carries a literal prefix derived from them)
 
 Output:  each sub-tool's stdout/stderr -> $2/<tool-name>.out
          exit 0 = ran to completion (does not mean flag was found — flaghunt

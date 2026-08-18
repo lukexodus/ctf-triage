@@ -104,16 +104,46 @@ _derive_name() {
 }
 
 # ── Helper: read default flag prefix from config ──────────────────────────
-# Reads first non-comment/non-empty line from config/flag_formats.txt and
-# derives a plain string prefix (e.g. hack4gov{) from the regex pattern.
+# Extracts a literal prefix from the first flag-format regex in
+# config/flag_formats.txt, by taking everything up to (and not
+# including) the first UNESCAPED regex metacharacter, unescaping
+# any escaped literal characters along the way. E.g. the shipped
+# line `hack4gov\{[A-Za-z0-9_\-]{4,}\}` yields `hack4gov{`.
+_strip_to_literal_prefix() {
+    local line="$1"
+    local out=""
+    local i=0
+    local len=${#line}
+    local c
+    while (( i < len )); do
+        c="${line:$i:1}"
+        if [[ "$c" == "\\" && $((i + 1)) -lt "$len" ]]; then
+            out+="${line:$((i + 1)):1}"
+            i=$((i + 2))
+            continue
+        fi
+        if [[ "$c" =~ [][\(\)\{\}.*+?^\$\|] ]]; then
+            break
+        fi
+        out+="$c"
+        i=$((i + 1))
+    done
+    printf '%s' "$out"
+}
+
 _default_flag_prefix() {
+    local first_line prefix
     if [[ -f "$FLAG_FORMATS_FILE" ]]; then
-        grep -v '^\s*#' "$FLAG_FORMATS_FILE" | grep -v '^\s*$' \
-            | head -n1 | awk '{print $1}' | sed -E 's/\\?\{.*/\{/' 2>/dev/null \
-            || printf 'flag{'
-    else
-        printf 'flag{'
+        first_line=$(grep -v '^\s*#' "$FLAG_FORMATS_FILE" | grep -v '^\s*$' | head -n1 2>/dev/null)
+        if [[ -n "$first_line" ]]; then
+            prefix=$(_strip_to_literal_prefix "$first_line")
+            if [[ -n "$prefix" ]]; then
+                printf '%s' "$prefix"
+                return
+            fi
+        fi
     fi
+    printf 'flag{'
 }
 
 # ── fzf: pick a category ─────────────────────────────────────────────────
