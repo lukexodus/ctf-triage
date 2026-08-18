@@ -104,11 +104,21 @@ _derive_name() {
 }
 
 # ── Helper: read default flag prefix from config ──────────────────────────
+# Reads the explicit "# prefix: <value>" marker line from
+# config/flag_formats.txt, NOT the first regex pattern in the file — the
+# regex lines and the prefix are two different value types (see
+# CONTRACT.md §2) and must not be conflated by taking awk '{print $1}' of
+# a regex line, which previously returned the raw regex text itself
+# whenever that line had no internal whitespace.
 _default_flag_prefix() {
+    local prefix_line
     if [[ -f "$FLAG_FORMATS_FILE" ]]; then
-        grep -v '^\s*#' "$FLAG_FORMATS_FILE" | grep -v '^\s*$' \
-            | head -n1 | awk '{print $1}' 2>/dev/null \
-            || printf 'flag{'
+        prefix_line=$(grep -m1 '^\s*#\s*prefix:\s*' "$FLAG_FORMATS_FILE" 2>/dev/null || true)
+        if [[ -n "$prefix_line" ]]; then
+            printf '%s' "$prefix_line" | sed -E 's/^\s*#\s*prefix:\s*//'
+        else
+            printf 'flag{'
+        fi
     else
         printf 'flag{'
     fi
