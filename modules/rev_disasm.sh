@@ -13,6 +13,11 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
+if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
+    log_warn "rev_disasm.sh: ${CHALLENGE} is not a valid file (exit 2)"
+    exit 2
+fi
+
 PACKER_OUT="${LOOT_DIR}/packer_id.out"
 R2_OUT="${LOOT_DIR}/r2_analysis.out"
 CHALLENGE_ABS="$(realpath "$CHALLENGE")"
@@ -48,7 +53,7 @@ OTHER_FUNCS=()
 
 for func in $FUNCS; do
     # Skip noisy standard library/linker stubs
-    if [[ "$func" =~ ^imp\. || "$func" == "sym._init" || "$func" == "sym._fini" || "$func" == "entry0" || "$func" =~ ^deregister_ || "$func" =~ ^register_ ]]; then
+    if [[ "$func" =~ ^imp\. || "$func" == "sym._init" || "$func" == "sym._fini" || "$func" == "entry0" || "$func" =~ \.deregister_ || "$func" =~ \.register_ ]]; then
         continue
     fi
     

@@ -13,6 +13,11 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
+if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
+    log_warn "rev_fuzz.sh: ${CHALLENGE} is not a valid file (exit 2)"
+    exit 2
+fi
+
 PACKER_OUT="${LOOT_DIR}/packer_id.out"
 TRACE_SKIP="${LOOT_DIR}/trace_skip_reason.txt"
 CHALLENGE_ABS="$(realpath "$CHALLENGE")"

@@ -61,6 +61,7 @@ if [[ -f "$PACKER_OUT" ]] && grep -iqE "\[!] (Possible )?UPX Packed Binary Detec
         
         # Re-run static triage (TASK-REV-001) against the unpacked copy
         log_info "rev.sh: Re-running static triage on unpacked binary..."
+        TRIAGE_EXIT=0
         bash "${SCRIPT_DIR}/rev_triage.sh" "$CHALLENGE" "$LOOT_DIR" || TRIAGE_EXIT=$?
         if [[ "$TRIAGE_EXIT" -ne 0 && "$TRIAGE_EXIT" -ne 2 ]]; then
             exit 1

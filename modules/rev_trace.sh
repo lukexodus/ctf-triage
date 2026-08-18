@@ -13,6 +13,11 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
+if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
+    log_warn "rev_trace.sh: ${CHALLENGE} is not a valid file (exit 2)"
+    exit 2
+fi
+
 PACKER_OUT="${LOOT_DIR}/packer_id.out"
 CHALLENGE_ABS="$(realpath "$CHALLENGE")"
 
@@ -83,10 +88,10 @@ chmod +x "$CHALLENGE_ABS" || true
 # Run strace (3 second timeout, tracing child processes too)
 if command -v strace &> /dev/null; then
     STRACE_OUT="${LOOT_DIR}/strace.out"
-    echo "=== TASK-REV-003: strace output ===" > "$STRACE_OUT"
     set +e
     timeout 3 strace -f -s 1024 -o "$STRACE_OUT" -- "$CHALLENGE_ABS" < /dev/null > /dev/null 2>&1
     set -e
+    { echo "=== TASK-REV-003: strace output ==="; cat "$STRACE_OUT" 2>/dev/null; } > "${STRACE_OUT}.tmp" && mv "${STRACE_OUT}.tmp" "$STRACE_OUT"
     log_success "rev_trace.sh: strace complete. Output: ${STRACE_OUT}"
 else
     log_info "rev_trace.sh: strace not found in PATH."
@@ -95,10 +100,10 @@ fi
 # Run ltrace (3 second timeout, tracing child processes)
 if command -v ltrace &> /dev/null; then
     LTRACE_OUT="${LOOT_DIR}/ltrace.out"
-    echo "=== TASK-REV-003: ltrace output ===" > "$LTRACE_OUT"
     set +e
     timeout 3 ltrace -f -s 1024 -o "$LTRACE_OUT" -- "$CHALLENGE_ABS" < /dev/null > /dev/null 2>&1
     set -e
+    { echo "=== TASK-REV-003: ltrace output ==="; cat "$LTRACE_OUT" 2>/dev/null; } > "${LTRACE_OUT}.tmp" && mv "${LTRACE_OUT}.tmp" "$LTRACE_OUT"
     log_success "rev_trace.sh: ltrace complete. Output: ${LTRACE_OUT}"
 else
     log_info "rev_trace.sh: ltrace not found in PATH."

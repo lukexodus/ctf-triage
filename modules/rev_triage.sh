@@ -13,6 +13,11 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
+if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
+    log_warn "rev_triage.sh: ${CHALLENGE} is not a valid file (exit 2)"
+    exit 2
+fi
+
 mkdir -p "$LOOT_DIR"
 CHALLENGE_ABS="$(realpath "$CHALLENGE")"
 
