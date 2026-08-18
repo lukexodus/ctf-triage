@@ -28,9 +28,9 @@ log_info "Starting MISC triage on $(basename "$CHALLENGE")"
 
 # Job format: TIMEOUT<TAB>PRIORITY<TAB>OUTFILE<TAB>COMMAND_STRING
 cat <<EOF | "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" -
-120	must	${LOOT_DIR}/misc_kitchen_job.out	"${SCRIPT_DIR}/misc_kitchen.sh" "$CHALLENGE" "$LOOT_DIR"
-60	should	${LOOT_DIR}/misc_hidden_job.out	"${SCRIPT_DIR}/misc_hidden.sh" "$CHALLENGE" "$LOOT_DIR"
-60	stretch	${LOOT_DIR}/misc_esoteric_job.out	"${SCRIPT_DIR}/misc_esoteric.sh" "$CHALLENGE" "$LOOT_DIR"
+120	must	${LOOT_DIR}/misc_kitchen_job.out	"${SCRIPT_DIR}/misc_kitchen.sh" "$(printf '%q' "$CHALLENGE")" "$(printf '%q' "$LOOT_DIR")"
+60	should	${LOOT_DIR}/misc_hidden_job.out	"${SCRIPT_DIR}/misc_hidden.sh" "$(printf '%q' "$CHALLENGE")" "$(printf '%q' "$LOOT_DIR")"
+60	stretch	${LOOT_DIR}/misc_esoteric_job.out	"${SCRIPT_DIR}/misc_esoteric.sh" "$(printf '%q' "$CHALLENGE")" "$(printf '%q' "$LOOT_DIR")"
 EOF
 
 exit $?
