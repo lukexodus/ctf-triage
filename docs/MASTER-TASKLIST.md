@@ -411,6 +411,7 @@
 ### TASK-CRYPTO-006 — Archive password cracking *(added v0.5)*
 **Objective:** Extract a crackable hash from a password-protected archive (`zip2john`/`rar2john`/`7z2john`, or `fcrackzip` directly for legacy ZipCrypto) and attempt it against the curated wordlist. **[Inference]** This closes a genuine gap in the original 46-task list — a password-protected archive containing the flag is a very common jeopardy trope, and nothing in the original list covered it.
 **Preconditions:** None beyond the contract.
+[Confirmed] In practice, modules/crypto_archive.sh (lines 29-32) requires `${LOOT_DIR}/identify.out` to already exist, exiting 2 if it does not. This is satisfied automatically when invoked through ctf.sh (which always runs identify.sh first), but is an undeclared dependency for standalone invocation of this module.
 **Implementation:** bash wrapping the `*2john` helper scripts (bundled with `john`) plus `john` itself, or `fcrackzip` directly for the legacy-ZipCrypto case where it's faster than going through `john`.
 **Inputs:** `$1`/`$2` per contract; the curated wordlist from `config/wordlists/`.
 **Outputs:** `$2/archive_crack.out`.

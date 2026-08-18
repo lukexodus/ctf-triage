@@ -37,7 +37,7 @@ HASHCAT_OUT="${LOOT_DIR}/hashcat.out"  # We use John, but write to a generically
 # Check if JWT
 # Read up to first 5000 chars to avoid memory issues on huge files
 CONTENT=$(head -c 5000 "$CHALLENGE_ABS" | tr -d '\n\r ' || true)
-if [[ "$CONTENT" =~ ^eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*$ ]]; then
+if [[ "$CONTENT" =~ ^eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$ ]]; then
     log_info "crypto_hash.sh: JWT detected. Running JWT checks..."
     set +e
     python3 "${SCRIPT_DIR}/../lib/jwt_check.py" "$CHALLENGE_ABS" "$WORDLIST" > "$JWT_OUT" 2>&1
