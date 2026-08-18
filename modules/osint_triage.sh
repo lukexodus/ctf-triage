@@ -32,7 +32,7 @@ exiftool "$CHALLENGE_ABS" > "$EXIF_OUT" 2>&1
 # Parse GPS coordinates if present and convert to google maps link
 GPS_RAW=$(exiftool -c "%.6f" -gpslatitude -gpslongitude -S "$CHALLENGE_ABS" 2>/dev/null || true)
 if [[ -n "$GPS_RAW" ]]; then
-    MAPS_LINK=$(python3 -c '
+    MAPS_LINK=$(printf '%s' "$GPS_RAW" | python3 -c '
 import sys, re
 data = sys.stdin.read()
 lat_match = re.search(r"GPSLatitude:\s*([\d.]+)\s*([NSns])", data)
@@ -43,10 +43,7 @@ if lat_match and lon_match:
     lon = float(lon_match.group(1))
     if lon_match.group(2).upper() == "W": lon = -lon
     print(f"https://www.google.com/maps?q={lat},{lon}")
-' <<EOF
-$GPS_RAW
-EOF
-)
+')
     if [[ -n "$MAPS_LINK" ]]; then
         log_info "osint_triage.sh: Clickable GPS link detected: $MAPS_LINK"
         echo -e "\n=== Clickable GPS Coordinates ===" >> "$EXIF_OUT"
