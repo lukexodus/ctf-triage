@@ -61,8 +61,8 @@ EOF
 
 # ── Execute Pass 1 ───────────────────────────────────────────────────────
 log_info "forensics.sh: dispatching pass 1 jobs to runner.sh"
-bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS"
-EXIT_CODE=$?
+EXIT_CODE=0
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || EXIT_CODE=$?
 
 # ── TASK-FORENSICS-002: Carving & Extraction ─────────────────────────────
 # "Runs only if TASK-FORENSICS-001 didn't already fully account for the file's contents"
@@ -96,8 +96,8 @@ cat <<EOF2 >> "$JOBS2"
 EOF2
 
 log_info "forensics.sh: dispatching pass 2 (carving) jobs to runner.sh"
-bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2"
-EXIT_CODE2=$?
+EXIT_CODE2=0
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2" || EXIT_CODE2=$?
 
 # Summarize bulk_extractor features
 BE_SUMMARY="${LOOT_DIR}/bulk_extractor.out"

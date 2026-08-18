@@ -49,8 +49,8 @@ cat <<EOF > "$JOBS1"
 EOF
 
 log_info "stego.sh: dispatching pass 1 (zsteg) to runner.sh"
-bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS1"
-EXIT_CODE=$?
+EXIT_CODE=0
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS1" || EXIT_CODE=$?
 
 # Pass 2: Python supplement (stego_lsb.py)
 # Runs conditionally. If zsteg found the exact flag prefix, we can skip it.
@@ -69,8 +69,8 @@ fi
 EOF
         
         log_info "stego.sh: dispatching pass 2 (stego_lsb.py) to runner.sh"
-        bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2"
-        EXIT_CODE2=$?
+        EXIT_CODE2=0
+        bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2" || EXIT_CODE2=$?
         
         [[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
     fi
