@@ -17,13 +17,14 @@
 
 ## Table of Contents
 
-- [L30–L38] 0. Before the clock starts — Steps to confirm bootstrap-check and flag formats before the competition begins.
-- [L39–L56] 1. First 60 seconds — what to run no matter what — Initial command sequence and running identify.sh manually if needed.
-- [L57–L68] 2. Triage — reading `identify.out` and picking a category — Analyzing file entropy and navigating the category and focus-area picker.
-- [L69–L146] 3. Deep-dive playbooks, by category — Detailed playbooks and tips for solving challenges across all nine categories.
-- [L147–L156] 4. Wrap-up — closing out a solved or abandoned challenge — Handling background flag detection, resume/idempotency support, and post-challenge logs.
-- [L157–L165] 5. Things that are true across every category — Common conventions including exit codes, skip behaviors, and picker features.
-- [L166–L173] 6. What this guide doesn't cover — Scope boundaries, setup guides, and source-level implementation details.
+- [L31–L39] 0. Before the clock starts — Steps to confirm bootstrap-check and flag formats before the competition begins.
+- [L40–L57] 1. First 60 seconds — what to run no matter what — Initial command sequence and running identify.sh manually if needed.
+- [L58–L69] 2. Triage — reading `identify.out` and picking a category — Analyzing file entropy and navigating the category and focus-area picker.
+- [L70–L147] 3. Deep-dive playbooks, by category — Detailed playbooks and tips for solving challenges across all nine categories.
+- [L148–L157] 4. Wrap-up — closing out a solved or abandoned challenge — Handling background flag detection, resume/idempotency support, and post-challenge logs.
+- [L158–L166] 5. Things that are true across every category — Common conventions including exit codes, skip behaviors, and picker features.
+- [L167–L190] 6. Comprehensive Wordlist Reference — Categorized file paths and behaviors for fast and deep wordlists.
+- [L191–L198] 7. What this guide doesn't cover — Scope boundaries, setup guides, and scope limitations.
 
 ---
 
@@ -163,7 +164,31 @@ This finishes in low single digits of seconds — it's a fast pass, not a thorou
 
 ---
 
-## 6. What this guide doesn't cover
+## 6. Comprehensive Wordlist Reference
+
+The tool relies on specific wordlists for brute-forcing, cracking, and fuzzing tasks. By default, to maintain its fast "triage" nature, it relies on small curated lists.
+
+### 6.1 Password Cracking (Crypto, Stego, Forensics)
+These lists are used by `john`, `stegseek`, and `steghide` for cracking archives, hashes, encrypted containers, and steganography passwords.
+
+- **Curated (Fast) Wordlist:** `config/wordlists/fast_passwords.txt`
+  - **Usage:** Default for all password cracking tasks.
+  - **Behavior:** Bounded by a hard 120-second timeout. Created automatically on first run if missing.
+- **System (Deep) Wordlist:** `/usr/share/wordlists/rockyou.txt` or `/usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt`
+  - **Usage:** Used only if `CTF_DEEP_CRACK=1` is set in `config/wordlists.conf`.
+  - **Behavior:** Extends cracking timeouts to 30 minutes.
+
+### 6.2 Web Fuzzing (Web)
+These lists are used by `ffuf` for content discovery and directory brute-forcing.
+
+- **Curated (Fast) Wordlist:** `config/wordlists/web_small.txt`
+  - **Usage:** Default for `ffuf` scans. Contains top common web paths.
+- **System (Deep) Wordlist:** `/usr/share/wordlists/dirb/common.txt`
+  - **Usage:** Used only if `FFUF_FULL=1` is set in the environment.
+
+---
+
+## 7. What this guide doesn't cover
 
 - Installation, environment setup, and the full `$1`/`$2`/`$3` invocation contract — that's `README.md`.
 - The full 59-task build plan, acceptance criteria, and priority tiers — that's `MASTER-TASKLIST.md`.

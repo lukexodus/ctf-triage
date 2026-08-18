@@ -183,6 +183,15 @@ WEBHOOK_URL=""    # optional — e.g. a personal Discord DM webhook or ntfy.sh t
                   # for alerts when stepping away from the machine. Blank = disabled.
 ```
 
+### Wordlists
+
+By default, password cracking modules (crypto, stego, forensics) use a small curated wordlist (`config/wordlists/fast_passwords.txt`) and a hard 120-second timeout to keep triage fast. If you are willing to let the script hang for much longer, you can opt in to using full system wordlists (like `rockyou.txt`):
+
+```bash
+# config/wordlists.conf
+CTF_DEEP_CRACK=0   # Set to 1 to fall back to system rockyou.txt and increase timeouts to 30 mins
+```
+
 ### Re-running against a challenge already in progress
 
 Per `TASK-CORE-008` (`MASTER-TASKLIST.md` Phase 1), `runner.sh` supports resume/idempotent re-runs via a completion sentinel per sub-tool (written only on confirmed success, not merely because an output file exists). A `--force` flag bypasses sentinels and re-runs everything. **[Unverified]** I did not open `lib/runner.sh` directly in this pass to confirm the sentinel mechanism is implemented exactly as specced — this section reflects the task-list description, not a direct code read.

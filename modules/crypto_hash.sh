@@ -21,7 +21,7 @@ fi
 mkdir -p "$LOOT_DIR"
 
 CHALLENGE_ABS="$(realpath "$CHALLENGE")"
-WORDLIST="${SCRIPT_DIR}/../config/wordlists/fast_passwords.txt"
+source "${SCRIPT_DIR}/../lib/wordlist_config.sh"
 
 JWT_OUT="${LOOT_DIR}/jwt_check.out"
 HASHID_OUT="${LOOT_DIR}/hash_id.out"
@@ -57,12 +57,12 @@ fi
 log_success "crypto_hash.sh: Hash identification complete. Output: ${HASHID_OUT}"
 
 if command -v john &> /dev/null; then
-    log_info "crypto_hash.sh: Running time-boxed John the Ripper (60s)..."
+    log_info "crypto_hash.sh: Running time-boxed John the Ripper (${CRACK_TIMEOUT}s)..."
     POT_FILE="${LOOT_DIR}/john.pot"
     JOHN_OUT="${LOOT_DIR}/john.out"
     
     set +e
-    timeout 60 john --wordlist="$WORDLIST" --pot="$POT_FILE" "$CHALLENGE_ABS" > "$JOHN_OUT" 2>&1
+    timeout "$CRACK_TIMEOUT" john --wordlist="$WORDLIST" --pot="$POT_FILE" "$CHALLENGE_ABS" > "$JOHN_OUT" 2>&1
     JOHN_EXIT=$?
     
     echo -e "\n=== Cracked Passwords ===" >> "$JOHN_OUT"

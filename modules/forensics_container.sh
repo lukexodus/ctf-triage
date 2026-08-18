@@ -21,8 +21,7 @@ FLAG_PREFIX="${3:-}"
 IDENTIFY_OUT="${LOOT_DIR}/identify.out"
 CONTAINER_OUT="${LOOT_DIR}/container_id.out"
 CRACK_OUT="${LOOT_DIR}/crack_attempt.out"
-WORDLIST="${SCRIPT_DIR}/../config/wordlists/fast_passwords.txt"
-CRACK_TIMEOUT=120
+source "${SCRIPT_DIR}/../lib/wordlist_config.sh"
 
 if [[ ! -f "$IDENTIFY_OUT" ]]; then
     log_warn "forensics_container.sh: missing identify.out, run TASK-CORE-002 first"

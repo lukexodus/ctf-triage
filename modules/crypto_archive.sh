@@ -20,8 +20,7 @@ FLAG_PREFIX="${3:-}"
 
 IDENTIFY_OUT="${LOOT_DIR}/identify.out"
 CRACK_OUT="${LOOT_DIR}/archive_crack.out"
-WORDLIST="${SCRIPT_DIR}/../config/wordlists/fast_passwords.txt"
-CRACK_TIMEOUT=120
+source "${SCRIPT_DIR}/../lib/wordlist_config.sh"
 
 if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     exit 2

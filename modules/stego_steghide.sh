@@ -38,7 +38,7 @@ if [[ $IS_STEGHIDE_TARGET -eq 0 ]]; then
 fi
 
 mkdir -p "$LOOT_DIR"
-WORDLIST="${SCRIPT_DIR}/../config/wordlists/fast_passwords.txt"
+source "${SCRIPT_DIR}/../lib/wordlist_config.sh"
 if [[ ! -f "$WORDLIST" ]]; then
     # Create the fast curated wordlist if it doesn't exist
     mkdir -p "$(dirname "$WORDLIST")"
