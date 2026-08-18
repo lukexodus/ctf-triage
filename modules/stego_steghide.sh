@@ -67,8 +67,14 @@ log_info "stego_steghide.sh: Detected steghide-compatible format. Testing small 
 if command -v stegseek >/dev/null 2>&1; then
     log_info "stego_steghide.sh: Using stegseek with curated wordlist."
     # stegseek writes the extracted file to output.txt if successful
-    if stegseek "$CHALLENGE" "$WORDLIST" "$STEGSEEK_OUT" > /dev/null 2>&1; then
+    stegseek_ec=0
+    timeout "$CRACK_TIMEOUT" stegseek "$CHALLENGE" "$WORDLIST" "$STEGSEEK_OUT" > /dev/null 2>&1 || stegseek_ec=$?
+    if [[ "$stegseek_ec" -eq 0 ]]; then
         log_success "stego_steghide.sh: 🚩 Stegseek found a valid passphrase! Output saved to ${STEGSEEK_OUT}"
+    elif [[ "$stegseek_ec" -eq 124 ]]; then
+        log_warn "stego_steghide.sh: Stegseek TIMED OUT after ${CRACK_TIMEOUT}s."
+        echo "[stego_steghide] Stegseek TIMED OUT after ${CRACK_TIMEOUT}s (wordlist: ${WORDLIST})." > "${LOOT_DIR}/stegseek_failed.txt"
+        echo "This means the tool was killed before finishing — NOT the same as 'no passphrase found'. Consider a longer manual run outside the competition-timing budget if this file remains a strong lead." >> "${LOOT_DIR}/stegseek_failed.txt"
     else
         log_info "stego_steghide.sh: Stegseek failed. NOTE: 'No passphrase found in wordlist' is distinct from 'not steghide-encoded at all'. The file might lack steghide data entirely, or requires a deeper brute force (e.g. stegseek --seed or a full rockyou run)."
         # Record the negative result
@@ -84,10 +90,22 @@ else
         exit 2
     fi
     FOUND=0
+    LOOP_START_TS=$(date +%s)
     while IFS= read -r pass; do
         # Ignore empty lines or comments
         [[ -z "$pass" || "$pass" == \#* ]] && continue
-        
+
+        # Enforce the same CRACK_TIMEOUT budget across the WHOLE loop, not
+        # per-attempt, since individual steghide calls are fast but the
+        # loop as a whole has no other bound once stegseek is unavailable.
+        NOW_TS=$(date +%s)
+        if (( NOW_TS - LOOP_START_TS >= CRACK_TIMEOUT )); then
+            log_warn "stego_steghide.sh: steghide loop TIMED OUT after ${CRACK_TIMEOUT}s (whole-loop budget, not per-attempt)."
+            echo "[stego_steghide] steghide loop TIMED OUT after ${CRACK_TIMEOUT}s (wordlist: ${WORDLIST})." > "${LOOT_DIR}/stegseek_failed.txt"
+            echo "This means the wordlist was not fully exhausted before the time budget expired — NOT the same as 'no passphrase found'." >> "${LOOT_DIR}/stegseek_failed.txt"
+            break
+        fi
+
         if steghide extract -sf "$CHALLENGE" -p "$pass" -xf "$STEGSEEK_OUT" -q 2>/dev/null; then
             log_success "stego_steghide.sh: 🚩 Steghide found passphrase: '${pass}'! Output saved to ${STEGSEEK_OUT}"
             FOUND=1
@@ -95,8 +113,8 @@ else
             break
         fi
     done < "$WORDLIST"
-    
-    if [[ $FOUND -eq 0 ]]; then
+
+    if [[ $FOUND -eq 0 && ! -f "${LOOT_DIR}/stegseek_failed.txt" ]]; then
         log_info "stego_steghide.sh: Steghide loop failed. NOTE: 'No passphrase found in wordlist' is distinct from 'not steghide-encoded at all'."
         echo "[stego_steghide] No passphrase found in wordlist (${WORDLIST})." > "${LOOT_DIR}/stegseek_failed.txt"
         echo "This means either the passphrase isn't in our curated list, or the file is NOT steghide-encoded at all." >> "${LOOT_DIR}/stegseek_failed.txt"
