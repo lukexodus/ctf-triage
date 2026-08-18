@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# modules/rev.sh — TASK-REV-001..004 [STUB]
+# modules/rev.sh — TASK-REV-001..005
 #
-# Static triage, radare2 disasm, strace/ltrace trace, afl++ fuzzing
-# Full implementation: TASK-REV-001..004
+# Static triage, radare2 disasm, strace/ltrace trace, afl++ fuzzing,
+# automated UPX unpacking.
+# Full implementation: TASK-REV-001..005
 #
 # Usage (per CONTRACT.md §2):
 #   rev.sh <challenge> <loot_dir> [flag_prefix]

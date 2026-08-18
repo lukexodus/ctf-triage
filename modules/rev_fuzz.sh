@@ -63,6 +63,9 @@ HAS_HONGGFUZZ=0
 
 if command -v afl-fuzz &> /dev/null; then
     HAS_AFL=1
+    if command -v honggfuzz &> /dev/null; then
+        log_info "rev_fuzz.sh: Both afl-fuzz and honggfuzz found; preferring afl-fuzz."
+    fi
 elif command -v honggfuzz &> /dev/null; then
     HAS_HONGGFUZZ=1
 fi

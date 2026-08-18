@@ -156,6 +156,118 @@ def make_usb_pcap():
         f.write(pcap_data)
     print(f"Generated USB PCAP: {path}")
 
+def make_upx_elf():
+    # Compile a small ELF and UPX-pack it for real, so rev.sh's TASK-REV-005
+    # auto-unpack-and-re-triage path (unpack -> verify -> re-route) has a
+    # genuine UPX-packed input to exercise end to end. Requires the real
+    # `upx` binary; degrades gracefully (prints a message, does not raise)
+    # if it isn't installed, matching this file's existing convention for
+    # optional external tools (see make_wav()'s use of sox, make_mp4()'s
+    # use of ffmpeg).
+    c_path = os.path.join(FIXTURE_DIR, "upx_elf.c")
+    raw_path = os.path.join(FIXTURE_DIR, "upx_elf_raw")
+    packed_path = os.path.join(FIXTURE_DIR, "upx_elf_packed")
+
+    c_code = """#include <stdio.h>
+int main() {
+    printf("hello from a upx-packed binary flag{upx_unpacked}\\n");
+    return 0;
+}
+"""
+    with open(c_path, "w") as f:
+        f.write(c_code)
+
+    try:
+        subprocess.run(["gcc", "-static", "-o", raw_path, c_path], check=True)
+    except Exception as e:
+        print(f"Failed to compile base ELF for UPX fixture: {e}")
+        return
+
+    try:
+        subprocess.run(
+            ["upx", "-q", "-o", packed_path, raw_path],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        print(f"Generated UPX-packed ELF: {packed_path}")
+    except Exception as e:
+        print(f"Skipping UPX fixture (upx not available or packing failed): {e}")
+
+def make_arch_mismatch_elf():
+    # Compile a real, valid, STATICALLY-linked ELF, then patch its e_machine
+    # field (offset 18, 2 bytes, little-endian) to EM_AARCH64 (183 / 0xB7).
+    # Static linking is required: a dynamically-linked binary's `file` output
+    # includes an interpreter path containing the substring "x86-64", which
+    # would false-positive-match rev_trace.sh's own architecture-match regex
+    # regardless of the patched e_machine value. This was confirmed
+    # empirically before this fixture was written.
+    c_path = os.path.join(FIXTURE_DIR, "arch_mismatch.c")
+    raw_path = os.path.join(FIXTURE_DIR, "arch_mismatch_raw")
+    patched_path = os.path.join(FIXTURE_DIR, "arch_mismatch_elf")
+
+    c_code = """#include <stdio.h>
+int main() {
+    printf("hello from a mismatched-architecture binary\\n");
+    return 0;
+}
+"""
+    with open(c_path, "w") as f:
+        f.write(c_code)
+
+    try:
+        subprocess.run(["gcc", "-static", "-o", raw_path, c_path], check=True)
+        with open(raw_path, "rb") as f:
+            data = bytearray(f.read())
+        data[18:20] = (183).to_bytes(2, "little")  # EM_AARCH64
+        with open(patched_path, "wb") as f:
+            f.write(data)
+        os.chmod(patched_path, 0o755)
+        print(f"Generated architecture-mismatch ELF: {patched_path}")
+    except Exception as e:
+        print(f"Failed to generate architecture-mismatch fixture: {e}")
+
+def make_missing_lib_elf():
+    # Compile a binary that links against a small shared library at build
+    # time, then delete that .so immediately after linking, so `ldd`
+    # genuinely reports "not found" for it at test time (not a simulated
+    # ldd output).
+    lib_c_path = os.path.join(FIXTURE_DIR, "missing_lib_dep.c")
+    lib_so_path = os.path.join(FIXTURE_DIR, "libmissingdep.so")
+    bin_c_path = os.path.join(FIXTURE_DIR, "missing_lib_bin.c")
+    bin_path = os.path.join(FIXTURE_DIR, "missing_lib_elf")
+
+    lib_code = """int mystery_function(void) { return 42; }
+"""
+    bin_code = """#include <stdio.h>
+int mystery_function(void);
+int main() {
+    printf("calling a function from a library that will be removed\\n");
+    return mystery_function();
+}
+"""
+    with open(lib_c_path, "w") as f:
+        f.write(lib_code)
+    with open(bin_c_path, "w") as f:
+        f.write(bin_code)
+
+    try:
+        subprocess.run(
+            ["gcc", "-shared", "-fPIC", "-o", lib_so_path, lib_c_path], check=True
+        )
+        subprocess.run(
+            [
+                "gcc", "-o", bin_path, bin_c_path,
+                "-L" + FIXTURE_DIR, "-lmissingdep",
+                "-Wl,-rpath," + FIXTURE_DIR,
+            ],
+            check=True,
+        )
+        os.remove(lib_so_path)
+        print(f"Generated missing-shared-library ELF: {bin_path}")
+    except Exception as e:
+        print(f"Failed to generate missing-shared-library fixture: {e}")
+
 def make_elf():
     # Compile a mini ELF binary using gcc
     c_path = os.path.join(FIXTURE_DIR, "mini_elf.c")
@@ -188,3 +300,6 @@ if __name__ == "__main__":
     make_http_pcap()
     make_usb_pcap()
     make_elf()
+    make_upx_elf()
+    make_arch_mismatch_elf()
+    make_missing_lib_elf()

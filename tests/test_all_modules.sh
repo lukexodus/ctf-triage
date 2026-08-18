@@ -8,6 +8,13 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 FIXTURE_DIR="/tmp/ctf_triage_fixtures"
 LOOT_DIR="/tmp/triage_test_loot"
+
+echo "Generating fixtures..."
+python3 "${SCRIPT_DIR}/generate_fixtures.py" || {
+    echo "Failed to generate fixtures!"
+    exit 1
+}
+
 rm -rf "$LOOT_DIR"
 mkdir -p "$LOOT_DIR"
 
@@ -91,6 +98,10 @@ echo "=== File Output ===" > "${LOOT_DIR}/packer_id.out"
 assert_exit "rev_triage.sh" 0 "bash ${PROJECT_ROOT}/modules/rev_triage.sh ${FIXTURE_DIR}/mini_elf ${LOOT_DIR}"
 assert_exit "rev_disasm.sh" 0 "bash ${PROJECT_ROOT}/modules/rev_disasm.sh ${FIXTURE_DIR}/mini_elf ${LOOT_DIR} flag"
 assert_exit "rev_trace.sh" 0 "bash ${PROJECT_ROOT}/modules/rev_trace.sh ${FIXTURE_DIR}/mini_elf ${LOOT_DIR} flag"
+# rev_fuzz.sh standalone: mini_elf has no afl-fuzz/honggfuzz-ready setup guaranteed, so this
+# exercises the module's own skip/short-circuit contract (exit 2 when no fuzzer is found, or
+# exit 0 if a fuzzer happens to be installed and completes a short run) rather than a full fuzz.
+assert_exit "rev_fuzz.sh" "0|2" "bash ${PROJECT_ROOT}/modules/rev_fuzz.sh ${FIXTURE_DIR}/mini_elf ${LOOT_DIR} flag"
 assert_exit "rev.sh" 0 "bash ${PROJECT_ROOT}/modules/rev.sh ${FIXTURE_DIR}/mini_elf ${LOOT_DIR} flag"
 
 # Crypto hash checks
