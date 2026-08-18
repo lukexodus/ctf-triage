@@ -262,7 +262,13 @@ fi
 
 case $id_exit in
     0) log_info "identify.sh completed." ;;
-    2) log_warn "identify.sh skipped — network target or unsupported input type." ;;
+    2)
+        if [[ "$bundle_exit" -eq 0 ]]; then
+            log_info "identify.sh skipped at top level — already run per-member via bundle_extract.sh (see ${LOOT_DIR}/bundle_manifest.out)."
+        else
+            log_warn "identify.sh skipped — network target or unsupported input type."
+        fi
+        ;;
     *) log_warn "identify.sh exited ${id_exit} — see ${LOOT_DIR}/identify.out" ;;
 esac
 printf '\nidentify_exit : %d\n' "$id_exit" >> "${LOOT_DIR}/manifest.txt"
