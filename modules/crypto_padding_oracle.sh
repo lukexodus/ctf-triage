@@ -73,8 +73,8 @@ set -e
 
 if [[ $EXIT_CODE -eq 0 ]]; then
     log_success "crypto_padding_oracle.sh: padbuster completed! See ${OUT_FILE}"
+    exit 0
 else
     log_warn "crypto_padding_oracle.sh: padbuster failed or stalled (exit ${EXIT_CODE}). See ${OUT_FILE}"
+    exit 1
 fi
-
-exit $EXIT_CODE
