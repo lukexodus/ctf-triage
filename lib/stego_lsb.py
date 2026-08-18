@@ -11,12 +11,6 @@ import re
 import argparse
 import wave
 
-try:
-    from PIL import Image
-except ImportError:
-    print("Error: Pillow is not installed. Run: pip install Pillow")
-    sys.exit(1)
-
 def bits_to_bytes(bit_str):
     byte_array = bytearray()
     for i in range(0, len(bit_str), 8):
@@ -63,6 +57,12 @@ def extract_audio_lsb(audio_path):
         print("No significant readable strings found in naive LSB pass.")
 
 def extract_image_lsb(image_path):
+    try:
+        from PIL import Image
+    except ImportError:
+        print("Error: Pillow is not installed. Run: pip install Pillow")
+        sys.exit(1)
+
     print("=== stego_lsb.py: Python LSB supplement ===")
     print("NOTE: This pass is supplementary, not exhaustive. It checks a small")
     print("documented set of naive bit-plane/channel combinations to catch")
