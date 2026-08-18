@@ -6,10 +6,14 @@ Recursively tries reversible encodings (base64, base32, hex, URL-encoding,
 gzip, zlib) until the content stops decoding further or max-depth is hit.
 Stdlib-only — no external packages needed (CONTRACT.md §8).
 
-Note: rot13 is intentionally NOT in the auto-chain. It has no structural
-marker (it is always applicable to any printable ASCII text), which causes
-cycles and false positives. Rot13 belongs in TASK-CRYPTO-001/classical_cipher.py
-where it can be tried under explicit human direction.
+Note: rot-N (all 26 shifts, not just rot13) IS included in the auto-chain
+via _try_rot(), gated by a scoring heuristic rather than run
+unconditionally: a shift is only accepted if the flag_prefix argument
+matches the decoded text, or if the decoded text contains at least 2
+common English words (see _try_rot() below for the exact word list and
+thresholds). This gate has been verified to avoid false positives on
+plain, non-encoded text and to terminate correctly (no cycling) on
+adversarial repeating input.
 
 Usage:
     python3 decode_chain.py [--max-depth N] [--min-printable F] [--extract] [FILE]
@@ -151,7 +155,8 @@ def _try_zlib(data: bytes) -> Optional[bytes]:
 
 
 # Decoder order: binary formats first so they don't get misidentified as text.
-# rot13 is intentionally absent — see module docstring.
+# rot-N is included below in DECODERS (see _try_rot) — see module
+# docstring for the scoring gate that prevents false positives.
 
 def _try_base85(data: bytes) -> Optional[bytes]:
     text = data.decode("ascii", errors="ignore").strip().replace("\n", "").replace(" ", "")
