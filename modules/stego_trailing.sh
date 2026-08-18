@@ -24,7 +24,8 @@ fi
 BINWALK_OUT="${LOOT_DIR}/binwalk.out"
 
 if [[ ! -f "$BINWALK_OUT" ]]; then
-    log_info "stego_trailing.sh: binwalk.out not found in loot directory. Precondition TASK-FORENSICS-001 not met? Skipping. (exit 2)"
+    log_warn "stego_trailing.sh: binwalk.out missing in ${LOOT_DIR}. Trailing-data analysis requires binwalk output!"
+    log_warn "stego_trailing.sh: REMINDER: Please run Forensics (TASK-FORENSICS-001) on this challenge first to generate binwalk.out, then rerun Stego. Skipping for now (exit 2)."
     exit 2
 fi
 
