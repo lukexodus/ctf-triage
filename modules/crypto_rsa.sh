@@ -75,7 +75,11 @@ if [[ -n "$RSA_TOOL" ]]; then
     set -e
     
     # Check if we got something that looks like a flag or successful factorization
-    if grep -iqE "unciphered|decrypted|${FLAG_PREFIX}" "$RSA_OUT"; then
+    SUCCESS_PATTERN="unciphered|decrypted"
+    if [[ -n "$FLAG_PREFIX" ]]; then
+        SUCCESS_PATTERN="${SUCCESS_PATTERN}|${FLAG_PREFIX}"
+    fi
+    if grep -iqE "$SUCCESS_PATTERN" "$RSA_OUT"; then
         log_success "crypto_rsa.sh: Local RsaCtfTool attacks succeeded! See ${RSA_OUT}"
         ATTACK_SUCCESS=1
     elif [[ $TOOL_EXIT -eq 124 ]]; then
