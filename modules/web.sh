@@ -40,12 +40,19 @@ _run() {
     return 0
 }
 
-_run "TASK-WEB-001 fingerprint+headers" should  "${SCRIPT_DIR}/web_fingerprint.sh"
-# TASK-WEB-002..006 stubs — dispatched here once implemented
-for stub in web_fuzz web_vuln web_hidden web_params web_graphql; do
-    [[ -x "${SCRIPT_DIR}/${stub}.sh" ]] && \
-        _run "$stub" stretch "${SCRIPT_DIR}/${stub}.sh" || true
-done
+_run "TASK-WEB-001 fingerprint+headers" must  "${SCRIPT_DIR}/web_fingerprint.sh"
+# TASK-WEB-002..006 — dispatched individually, priority matches each
+# task's declared tier in docs/MASTER-TASKLIST.md Phase 8.
+[[ -x "${SCRIPT_DIR}/web_fuzz.sh" ]] && \
+    _run "TASK-WEB-002 content discovery" must "${SCRIPT_DIR}/web_fuzz.sh" || true
+[[ -x "${SCRIPT_DIR}/web_vuln.sh" ]] && \
+    _run "TASK-WEB-003 known-vuln scan" should "${SCRIPT_DIR}/web_vuln.sh" || true
+[[ -x "${SCRIPT_DIR}/web_hidden.sh" ]] && \
+    _run "TASK-WEB-004 source/config disclosure" must "${SCRIPT_DIR}/web_hidden.sh" || true
+[[ -x "${SCRIPT_DIR}/web_params.sh" ]] && \
+    _run "TASK-WEB-005 parameter report" should "${SCRIPT_DIR}/web_params.sh" || true
+[[ -x "${SCRIPT_DIR}/web_graphql.sh" ]] && \
+    _run "TASK-WEB-006 GraphQL introspection" stretch "${SCRIPT_DIR}/web_graphql.sh" || true
 
 log_info "web.sh: done — exit ${batch_exit}"
 exit "$batch_exit"
