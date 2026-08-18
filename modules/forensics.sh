@@ -139,7 +139,22 @@ if [[ "$CONT_EXIT" -ne 0 && "$CONT_EXIT" -ne 2 ]]; then
     EXIT_CODE=1
 fi
 
-log_info "forensics.sh: runner passes finished (exit_1=${EXIT_CODE}, exit_2=${EXIT_CODE2}, exit_doc=${DOC_EXIT}, exit_img=${IMG_EXIT}, exit_cont=${CONT_EXIT})"
-# Merge exit codes (if any must-tool failed, keep it 1)
-[[ "$EXIT_CODE" -eq 0 ]] && EXIT_CODE="$EXIT_CODE2"
-exit "$EXIT_CODE"
+# ── Merge Exit Statuses & Summarize ──────────────────────────────────────────
+# Accumulate any non-zero, non-skipped exit codes so failure log identifies specific passes
+FAILED_PASSES=()
+[[ "$EXIT_CODE" -ne 0 ]] && FAILED_PASSES+=("pass_1")
+[[ "$EXIT_CODE2" -ne 0 ]] && FAILED_PASSES+=("pass_2")
+[[ "$DOC_EXIT" -ne 0 && "$DOC_EXIT" -ne 2 ]] && FAILED_PASSES+=("pass_3_doc")
+[[ "$IMG_EXIT" -ne 0 && "$IMG_EXIT" -ne 2 ]] && FAILED_PASSES+=("pass_4_image")
+[[ "$CONT_EXIT" -ne 0 && "$CONT_EXIT" -ne 2 ]] && FAILED_PASSES+=("pass_5_container")
+
+if [[ ${#FAILED_PASSES[@]} -gt 0 ]]; then
+    FINAL_EXIT=1
+    log_info "forensics.sh: runner passes finished WITH ERRORS in: ${FAILED_PASSES[*]} (exit_1=${EXIT_CODE}, exit_2=${EXIT_CODE2}, exit_doc=${DOC_EXIT}, exit_img=${IMG_EXIT}, exit_cont=${CONT_EXIT})"
+    log_info "forensics.sh: check individual .out files in ${LOOT_DIR} for detailed error outputs"
+else
+    FINAL_EXIT=0
+    log_info "forensics.sh: all runner passes finished successfully (exit_1=${EXIT_CODE}, exit_2=${EXIT_CODE2}, exit_doc=${DOC_EXIT}, exit_img=${IMG_EXIT}, exit_cont=${CONT_EXIT})"
+fi
+
+exit "$FINAL_EXIT"

@@ -94,7 +94,7 @@ This finishes in low single digits of seconds — it's a fast pass, not a thorou
 
 **Two passes, confirmed directly:** pass 1 (fast triage-level tools + entropy plot) then pass 2 (carving — foremost/scalpel), gated by whether binwalk already extracted real files in pass 1. If binwalk succeeded, carving is skipped — logged plainly, not a silent failure.
 
-**If you're not sure whether the overall run succeeded or failed, don't trust the aggregate exit code alone.** Confirmed directly at line 144: the final exit code only reflects pass 2's own result if pass 1 (and the document/image/container sub-checks) all succeeded first. **[Inference]** If pass 1 itself failed, the final exit code is `1` regardless of what pass 2 did — you can't tell from the exit code alone which pass actually failed. **Check the individual `.out` files directly** (`binwalk.out`, `bulk_extractor.out`, `forensics_doc.out`, etc.) rather than relying on the summary exit code if it matters which specific pass came up short.
+**If you're not sure whether the overall run succeeded or failed, check the logs and exit codes.** `forensics.sh` explicitly collects exit statuses across all passes (`pass_1`, `pass_2`, document, image, and container sub-checks) and logs exactly which passes failed (e.g. `WITH ERRORS in: pass_1 pass_2`). If any pass fails, the final exit code is `1`. Check the individual `.out` files directly (`binwalk.out`, `bulk_extractor.out`, `forensics_doc.out`, etc.) in the loot directory for detailed error outputs.
 
 **For encrypted containers** (LUKS, BitLocker, TrueCrypt/VeraCrypt): confirmed directly, all four formats feed into `john`, not `hashcat` — worth knowing if you're planning to hand off a slow crack to a faster external tool manually.
 
