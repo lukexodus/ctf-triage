@@ -16,6 +16,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 
 BASE_URL="${1:?Usage: $0 <url> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <url> <loot_dir>}"
+mkdir -p "$LOOT_DIR"
 OUT_FILE="${LOOT_DIR}/graphql_schema.out"
 
 URL="$BASE_URL"

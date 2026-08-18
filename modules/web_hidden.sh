@@ -117,6 +117,11 @@ ec=0
 # not just a wildcard 200 OK page.
 git_resp=$(curl --silent --max-time 5 --insecure -r 0-500 "$git_config_url" 2>/dev/null) || ec=$?
 
+if [[ $ec -ne 0 ]]; then
+    echo "[!] Could not reach $git_config_url (curl exit $ec) — .git exposure status UNKNOWN, not confirmed absent" >> "$GIT_OUT"
+    log_warn "web_hidden.sh: .git config request failed (curl exit $ec) for $git_config_url — treating as unknown, not as confirmed-absent"
+fi
+
 if [[ "$git_resp" =~ \[core\] ]] && [[ "$git_resp" =~ repositoryformatversion ]]; then
     echo "[!] .git/config found and validated!" >> "$GIT_OUT"
     log_warn "web_hidden.sh: .git exposure detected at $git_config_url"
