@@ -22,6 +22,7 @@ fi
 mkdir -p "$LOOT_DIR"
 
 XORTOOL_OUT="${LOOT_DIR}/xortool.out"
+XOR_SWEEP_OUT="${LOOT_DIR}/xor_sweep_fallback.out"
 CHALLENGE_ABS="$(realpath "$CHALLENGE")"
 
 log_info "crypto_xor.sh: Attempting XOR analysis (TASK-CRYPTO-004)..."
@@ -60,12 +61,12 @@ fi
 
 # Fallback: custom single-byte XOR sweep
 set +e
-python3 "${SCRIPT_DIR}/../lib/xor_sweep.py" "$CHALLENGE_ABS" "$XORTOOL_OUT"
+python3 "${SCRIPT_DIR}/../lib/xor_sweep.py" "$CHALLENGE_ABS" "$XOR_SWEEP_OUT"
 SWEEP_EXIT=$?
 set -e
 
 if [[ $SWEEP_EXIT -eq 0 ]]; then
-    log_success "crypto_xor.sh: Fallback single-byte XOR sweep complete. Output: ${XORTOOL_OUT}"
+    log_success "crypto_xor.sh: Fallback single-byte XOR sweep complete. Output: ${XOR_SWEEP_OUT}"
     exit 0
 else
     log_warn "crypto_xor.sh: Fallback XOR sweep failed (exit $SWEEP_EXIT)."
