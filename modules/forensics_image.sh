@@ -56,11 +56,68 @@ trap 'rm -f "$JOBS"' EXIT
 
 if [[ $IS_DISK -eq 1 ]]; then
     log_info "forensics_image.sh: Detected Disk Image."
-    # Sleuthkit tools
-    cat <<EOF >> "$JOBS"
-60	must	${LOOT_DIR}/mmls.out	mmls "$(printf '%q' "$CHALLENGE")" || echo "mmls failed (might not be partitioned)"
-120	must	${LOOT_DIR}/fls.out	fls -r "$(printf '%q' "$CHALLENGE")" || echo "fls failed"
+
+    # mmls runs as its own single-job batch FIRST (not combined with fls),
+    # because fls's correct invocation depends on parsing mmls's output —
+    # runner.sh's parallel-batch mode has no mechanism for one job's
+    # command to depend on another job's result, so this cannot be done
+    # as a single combined batch. mmls is should-priority (not must): a
+    # bare filesystem image legitimately has no partition table, and that
+    # is not a tool failure — see the must/should distinction in this
+    # file's header comment for the reasoning.
+    MMLS_JOBS=$(mktemp)
+    printf '60\tshould\t%s/mmls.out\tmmls "%s"\n' \
+        "$LOOT_DIR" "$(printf '%q' "$CHALLENGE")" > "$MMLS_JOBS"
+    MMLS_BATCH_JOBLOG=$(mktemp)
+    MMLS_EXIT=0
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" \
+        --joblog "$MMLS_BATCH_JOBLOG" "$MMLS_JOBS" || MMLS_EXIT=$?
+    rm -f "$MMLS_JOBS"
+    log_info "forensics_image.sh: mmls batch finished (exit=${MMLS_EXIT})"
+
+    # Parse mmls.out for the first real partition's start sector. The
+    # "Meta|Unallocated" filter is required, not optional: mmls always
+    # lists a Meta row and (when the disk starts with unallocated space
+    # before the first partition, which is standard) an Unallocated row
+    # before any real partition row, and both have a numeric-looking
+    # value in the same column position — without filtering them out,
+    # the parse would pick the Unallocated region's start (almost always
+    # sector 0) instead of the real partition's start. A real partition
+    # row's Slot column is formatted "NNN:NNN" (e.g. "000:000"); Meta and
+    # Unallocated rows use "Meta" or "-------" instead — this is what the
+    # filter pattern matches against. Column $3 of a real partition row
+    # is its Start sector (confirmed against mmls's actual column output:
+    # Slot, Start, End, Length, Description, in that order, whitespace-
+    # separated). This only extracts the FIRST real partition found; if
+    # mmls reports more than one partition, every one after the first is
+    # intentionally ignored by this parse — multi-partition fls dispatch
+    # is out of scope for this fix.
+    PART_OFFSET=""
+    if [[ -s "${LOOT_DIR}/mmls.out" ]]; then
+        PART_OFFSET=$(awk '/Meta|Unallocated/ {next} /^[0-9]{3}:/ {print $3; exit}' \
+            "${LOOT_DIR}/mmls.out" || true)
+    fi
+
+    if [[ -n "$PART_OFFSET" ]]; then
+        log_info "forensics_image.sh: partition table found, using offset ${PART_OFFSET} for fls"
+        # PART_OFFSET is passed to fls -o exactly as mmls printed it
+        # (e.g. "0000002048", with leading zeros) — fls accepts this
+        # form directly. Do NOT convert it through bash arithmetic
+        # (e.g. $((PART_OFFSET)) or a "10#" base-10 prefix) before use:
+        # a leading-zero numeric string in bash arithmetic context is
+        # interpreted as octal and this specific value would fail to
+        # parse there ("value too great for base") even though fls
+        # itself parses the same string correctly. Pass it through as a
+        # plain string.
+        cat <<EOF >> "$JOBS"
+120	must	${LOOT_DIR}/fls.out	fls -r -o ${PART_OFFSET} "$(printf '%q' "$CHALLENGE")"
 EOF
+    else
+        log_info "forensics_image.sh: no partition table detected, running fls without an offset (bare filesystem image)"
+        cat <<EOF >> "$JOBS"
+120	must	${LOOT_DIR}/fls.out	fls -r "$(printf '%q' "$CHALLENGE")"
+EOF
+    fi
 fi
 
 if [[ $IS_MEM -eq 1 ]]; then
@@ -108,6 +165,16 @@ if [[ -s "$JOBS" ]]; then
     bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || EXIT_CODE=$?
 else
     EXIT_CODE=0
+fi
+
+# Merge the mmls batch's joblog (if that batch ran) into the main
+# runner_joblog.txt: append its data rows only, skipping its own header
+# row (the main joblog already has one), so both batches' records land
+# in the single file this project's tooling expects. If IS_DISK was 0,
+# MMLS_BATCH_JOBLOG was never set, so this is guarded accordingly.
+if [[ -n "${MMLS_BATCH_JOBLOG:-}" && -f "$MMLS_BATCH_JOBLOG" ]]; then
+    tail -n +2 "$MMLS_BATCH_JOBLOG" >> "${LOOT_DIR}/runner_joblog.txt" 2>/dev/null || true
+    rm -f "$MMLS_BATCH_JOBLOG"
 fi
 
 log_info "forensics_image.sh: finished (exit=${EXIT_CODE})"

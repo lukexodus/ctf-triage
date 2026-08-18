@@ -84,12 +84,78 @@ def make_mp4():
         print(f"Failed to generate MP4 via ffmpeg: {e}")
 
 def make_mbr():
-    # Make a dummy 512-byte MBR sector
+    # Real partitioned disk image: MBR with one bootable FAT32 partition
+    # (start sector 2048, standard 1 MiB alignment), formatted with an
+    # ACTUAL FAT32 filesystem inside that partition (not just an empty
+    # partition-table entry) — needed so mmls AND fls both succeed
+    # against this fixture, exercising the real detect-then-list success
+    # path rather than just "the tool ran without crashing." The 64 MiB
+    # partition size is required: sizes below ~32-40 MiB produce a FAT32
+    # filesystem that mkfs.vfat writes without refusing (only a warning)
+    # but that sleuthkit's fls cannot recognize as a valid filesystem —
+    # confirmed directly across a size sweep before choosing this value.
+    #
+    # Requires mkfs.vfat (from dosfstools) and losetup (from util-linux)
+    # to format the partition region. Both are standard on Linux triage/
+    # CTF boxes, but this is guarded with a try/except so fixture
+    # generation for every OTHER fixture still succeeds even if either
+    # is missing here, consistent with this file's existing pattern for
+    # optional-tool fixtures (see make_mp4/make_elf above).
     path = os.path.join(FIXTURE_DIR, "mini_mbr.img")
-    data = b"\x00" * 510 + b"\x55\xaa"
-    with open(path, "wb") as f:
-        f.write(data)
-    print(f"Generated MBR: {path}")
+    start_lba = 2048
+    num_sectors = 131072  # 64 MiB partition
+    total_sectors = start_lba + num_sectors
+
+    def _partition_entry(status, ptype, start, count):
+        return (
+            bytes([status]) + b"\x00\x00\x00" + bytes([ptype]) + b"\x00\x00\x00"
+            + struct.pack("<I", start) + struct.pack("<I", count)
+        )
+
+    entry1 = _partition_entry(0x80, 0x0C, start_lba, num_sectors)  # bootable FAT32 LBA
+    mbr = (
+        b"\x00" * 440          # boot code (unused)
+        + b"\x00\x00\x00\x00"  # disk signature (unused)
+        + b"\x00\x00"          # reserved
+        + entry1
+        + b"\x00" * 16 * 3     # 3 unused partition entries
+        + b"\x55\xaa"          # boot signature
+    )
+    assert len(mbr) == 512
+
+    try:
+        with open(path, "wb") as f:
+            f.write(mbr)
+            # Sparse-extend to the full image size without writing every
+            # zero byte explicitly (keeps the file small on disk; the
+            # filesystem gets written into this region next).
+            f.seek(total_sectors * 512 - 1)
+            f.write(b"\x00")
+
+        try:
+            subprocess.run(
+                ["mkfs.vfat", f"--offset={start_lba}", "-F", "32", path],
+                capture_output=True, text=True, check=True,
+            )
+        except Exception:
+            offset_bytes = start_lba * 512
+            size_bytes = num_sectors * 512
+            loop_dev = subprocess.run(
+                ["losetup", "-f", "--show", "-o", str(offset_bytes),
+                 "--sizelimit", str(size_bytes), path],
+                capture_output=True, text=True, check=True,
+            ).stdout.strip()
+            try:
+                subprocess.run(
+                    ["mkfs.vfat", "-F", "32", loop_dev],
+                    capture_output=True, text=True, check=True,
+                )
+            finally:
+                subprocess.run(["losetup", "-d", loop_dev], capture_output=True)
+
+        print(f"Generated partitioned MBR (FAT32 @ sector {start_lba}): {path}")
+    except Exception as e:
+        print(f"Failed to generate partitioned MBR via losetup/mkfs.vfat: {e}")
 
 def make_http_pcap():
     # Make a valid Ethernet/IP/TCP PCAP containing basic HTTP post auth payload
