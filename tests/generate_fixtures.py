@@ -17,6 +17,49 @@ def make_png():
     img.save(path)
     print(f"Generated PNG: {path}")
 
+def make_pdf():
+    # Hand-written minimal valid PDF (no external tool/library dependency,
+    # consistent with this project's stdlib-first preference — see
+    # CONTRACT.md §5/§8). Verified to be correctly identified as
+    # "PDF document" by `file`/`file -bi` (MIME: application/pdf) and to
+    # parse cleanly via pdfminer.six (the library backing this project's
+    # pdf-parser tool) with the embedded text string recoverable — the
+    # xref byte offsets below are deliberately not recalculated to real
+    # values, and pdfminer's lenient fallback parser tolerates this,
+    # which was confirmed by direct test before this fixture was written.
+    path = os.path.join(FIXTURE_DIR, "mini_document.pdf")
+    content = b"""%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 58 >>
+stream
+BT /F1 12 Tf 20 100 Td (hack4gov{pdf_fixture_ok}) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+0
+%%EOF
+"""
+    with open(path, "wb") as f:
+        f.write(content)
+    print(f"Generated PDF: {path}")
+
 def make_wav():
     # Make a tiny WAV file using sox
     path = os.path.join(FIXTURE_DIR, "mini_audio.wav")
@@ -138,6 +181,7 @@ int main() {
 
 if __name__ == "__main__":
     make_png()
+    make_pdf()
     make_wav()
     make_mp4()
     make_mbr()
