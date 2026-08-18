@@ -104,8 +104,8 @@ fi
 
 if [[ -s "$JOBS" ]]; then
     log_info "forensics_image.sh: dispatching image analysis jobs to runner.sh"
-    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS"
-    EXIT_CODE=$?
+    EXIT_CODE=0
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || EXIT_CODE=$?
 else
     EXIT_CODE=0
 fi

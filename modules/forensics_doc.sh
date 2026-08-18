@@ -75,8 +75,8 @@ EOF
 fi
 
 log_info "forensics_doc.sh: dispatching doc analysis jobs to runner.sh"
-bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS"
-EXIT_CODE=$?
+EXIT_CODE=0
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || EXIT_CODE=$?
 
 # ── Macro Detection check ───────────────────────────────────────────────────
 if [[ $IS_OFFICE -eq 1 && -f "${LOOT_DIR}/olevba.out" ]]; then
