@@ -103,9 +103,42 @@ elif [[ "$ORACLE_EXIT" -ne 2 ]]; then
     log_warn "crypto.sh: Padding oracle attack failed (exit $ORACLE_EXIT)"
 fi
 
-if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 || $ORACLE_EXIT -eq 1 ]]; then
+# ── TASK-CRYPTO-005: Hash / JWT Quick Attempt ────────────────────────────
+log_info "crypto.sh: Trying hash/JWT quick attempt (TASK-CRYPTO-005) if applicable"
+HASH_EXIT=0
+bash "${SCRIPT_DIR}/crypto_hash.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || HASH_EXIT=$?
+
+if [[ "$HASH_EXIT" -eq 0 ]]; then
+    log_success "crypto.sh: Hash/JWT quick attempt completed."
+elif [[ "$HASH_EXIT" -ne 2 ]]; then
+    log_warn "crypto.sh: Hash/JWT quick attempt failed (exit $HASH_EXIT)"
+fi
+
+# ── TASK-CRYPTO-003: RSA Weak-Key Attack ────────────────────────────────
+log_info "crypto.sh: Trying RSA weak-key attack (TASK-CRYPTO-003) if applicable"
+RSA_EXIT=0
+bash "${SCRIPT_DIR}/crypto_rsa.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || RSA_EXIT=$?
+
+if [[ "$RSA_EXIT" -eq 0 ]]; then
+    log_success "crypto.sh: RSA weak-key attack completed."
+elif [[ "$RSA_EXIT" -ne 2 ]]; then
+    log_warn "crypto.sh: RSA weak-key attack failed (exit $RSA_EXIT)"
+fi
+
+# ── TASK-CRYPTO-004: XOR Analysis ───────────────────────────────────────
+log_info "crypto.sh: Trying XOR analysis (TASK-CRYPTO-004) if applicable"
+XOR_EXIT=0
+bash "${SCRIPT_DIR}/crypto_xor.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || XOR_EXIT=$?
+
+if [[ "$XOR_EXIT" -eq 0 ]]; then
+    log_success "crypto.sh: XOR analysis completed."
+elif [[ "$XOR_EXIT" -ne 2 ]]; then
+    log_warn "crypto.sh: XOR analysis failed (exit $XOR_EXIT)"
+fi
+
+if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 || $ORACLE_EXIT -eq 1 || $HASH_EXIT -eq 1 || $RSA_EXIT -eq 1 || $XOR_EXIT -eq 1 ]]; then
     exit 1
-elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 || $ORACLE_EXIT -eq 0 ]]; then
+elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 || $ORACLE_EXIT -eq 0 || $HASH_EXIT -eq 0 || $RSA_EXIT -eq 0 || $XOR_EXIT -eq 0 ]]; then
     exit 0
 else
     exit 2
