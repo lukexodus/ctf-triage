@@ -4,7 +4,14 @@
 # Hash/JWT quick-attempt pass.
 #
 # Usage:
-#   crypto_hash.sh <challenge> <loot_dir> [flag_prefix]
+#   crypto_hash.sh <challenge> <loot_dir>
+#
+# Note: unlike other crypto_*.sh modules, this module does not accept
+# or use a flag-prefix argument. crypto.sh still passes one when
+# invoking this script (for interface consistency with the other
+# crypto sub-modules); it is silently ignored here since nothing in
+# this file's logic — including lib/jwt_check.py, which it calls —
+# currently makes use of it.
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
