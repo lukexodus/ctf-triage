@@ -14,7 +14,7 @@
 # Contract: docs/CONTRACT.md §2
 #   $1 = challenge file path OR host:port/URL
 #   $2 = loot directory  (default: loot/<challenge_name>/)
-#   $3 = flag format prefix  (default: first pattern in config/flag_formats.txt)
+#   $3 = flag format prefix  (default: derived plain prefix from first pattern in config/flag_formats.txt)
 #
 # Acceptance criteria (TASK-CORE-001):
 #   ✔ No args → fzf category picker rather than erroring
@@ -104,21 +104,13 @@ _derive_name() {
 }
 
 # ── Helper: read default flag prefix from config ──────────────────────────
-# Reads the explicit "# prefix: <value>" marker line from
-# config/flag_formats.txt, NOT the first regex pattern in the file — the
-# regex lines and the prefix are two different value types (see
-# CONTRACT.md §2) and must not be conflated by taking awk '{print $1}' of
-# a regex line, which previously returned the raw regex text itself
-# whenever that line had no internal whitespace.
+# Reads first non-comment/non-empty line from config/flag_formats.txt and
+# derives a plain string prefix (e.g. hack4gov{) from the regex pattern.
 _default_flag_prefix() {
-    local prefix_line
     if [[ -f "$FLAG_FORMATS_FILE" ]]; then
-        prefix_line=$(grep -m1 '^\s*#\s*prefix:\s*' "$FLAG_FORMATS_FILE" 2>/dev/null || true)
-        if [[ -n "$prefix_line" ]]; then
-            printf '%s' "$prefix_line" | sed -E 's/^\s*#\s*prefix:\s*//'
-        else
-            printf 'flag{'
-        fi
+        grep -v '^\s*#' "$FLAG_FORMATS_FILE" | grep -v '^\s*$' \
+            | head -n1 | awk '{print $1}' | sed -E 's/\\?\{.*/\{/' 2>/dev/null \
+            || printf 'flag{'
     else
         printf 'flag{'
     fi

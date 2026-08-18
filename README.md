@@ -34,7 +34,7 @@ Earlier drafts of this README described the tool as design-only. That is no long
 - `ctf.sh` itself is 336 lines and contains a real category-dispatch table (`CAT_KEYS`/`CAT_MODULES`/`CAT_LABELS` parallel arrays) plus a precondition check that hard-fails with a clear message if `lib/logging.sh` or `lib/runner.sh` is missing, rather than failing silently.
 - `bootstrap-report.txt` — the actual output of the task this project calls TASK-SETUP-001 — is dated `2026-07-03T03:41:54Z` and lists 65 tools, every one marked `[OK] PRESENT`, with a closing line: `Must-have tools missing: 0` / `Summary: All Must-have tools present.`
 
-**[Unverified]** I have read the source of `ctf.sh` and one module (`crypto.sh`) directly and can confirm what they're written to do. I have not executed any module end-to-end against a real challenge file, and I have not run the test suite (`tests/test_extract.py`, `tests/test_logging.sh`, `tests/test_notify.sh`, `test_bulk.sh`). So: the documented interface below is a direct read of the code as written, not a confirmation that every acceptance criterion in `MASTER-TASKLIST.md` currently passes. Treat this guide as accurate to what's on disk, not as a test report.
+**[Unverified]** I have read the source of `ctf.sh` and one module (`crypto.sh`) directly and can confirm what they're written to do. I have not executed any module end-to-end against a real challenge file, and I have not run the test suite (`tests/test_logging.sh`, `tests/test_notify.sh`, `test_bulk.sh`). So: the documented interface below is a direct read of the code as written, not a confirmation that every acceptance criterion in `MASTER-TASKLIST.md` currently passes. Treat this guide as accurate to what's on disk, not as a test report.
 
 `bootstrap-report.txt` is also a two-day-old snapshot as of this writing — **[Unverified]** whether the tool inventory on the actual machine still matches it exactly today.
 
@@ -63,7 +63,7 @@ ctf-triage/
 ├── lib/               shared bash + Python helpers: parallel runner, logging,
 │                       flag watcher, notifier, decoders, fuzzing/symbex
 │                       lead-gen, cross-category lead scoring
-├── tests/              test_extract.py, test_logging.sh, test_notify.sh
+├── tests/              test_logging.sh, test_notify.sh
 ├── test_bulk.sh        standalone bulk_extractor smoke test
 ├── bootstrap-check.sh  runs the TASK-SETUP-001 dependency check
 ├── bootstrap-report.txt  most recent bootstrap-check.sh output (dated, see above)
