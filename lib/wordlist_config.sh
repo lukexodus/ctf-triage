@@ -7,8 +7,10 @@ if [[ -f "${SCRIPT_DIR}/../config/wordlists.conf" ]]; then
     source "${SCRIPT_DIR}/../config/wordlists.conf"
 fi
 
-WORDLIST="${SCRIPT_DIR}/../config/wordlists/fast_passwords.txt"
-CRACK_TIMEOUT=120
+# Only apply these defaults if wordlists.conf didn't already set them —
+# a plain "=" here would silently overwrite any value sourced above.
+: "${WORDLIST:=${SCRIPT_DIR}/../config/wordlists/fast_passwords.txt}"
+: "${CRACK_TIMEOUT:=120}"
 
 if [[ "${CTF_DEEP_CRACK:-0}" == "1" ]]; then
     # Search for system rockyou.txt
