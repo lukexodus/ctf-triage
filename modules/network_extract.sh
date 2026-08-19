@@ -25,6 +25,11 @@ if ! command -v tshark &> /dev/null; then
     exit 2
 fi
 
+if [[ ! -e "$CHALLENGE_ABS" ]]; then
+    log_warn "network_extract.sh: target file does not exist: ${CHALLENGE_ABS}. Skipping."
+    exit 2
+fi
+
 if ! file "$CHALLENGE_ABS" | grep -iqE "pcap|capture"; then
     log_warn "network_extract.sh: Target is not a recognized pcap/pcapng file. Skipping."
     exit 2

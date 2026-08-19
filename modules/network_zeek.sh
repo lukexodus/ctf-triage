@@ -25,6 +25,11 @@ if ! command -v zeek &> /dev/null; then
 fi
 
 # 2. Check if the input is a valid pcap/pcapng
+if [[ ! -e "$CHALLENGE_ABS" ]]; then
+    log_warn "network_zeek.sh: target file does not exist: ${CHALLENGE_ABS}. Skipping."
+    exit 2
+fi
+
 if ! file "$CHALLENGE_ABS" | grep -iqE "pcap|capture"; then
     log_warn "network_zeek.sh: Target is not a recognized pcap/pcapng file. Skipping."
     exit 2
