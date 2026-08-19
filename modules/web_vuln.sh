@@ -105,26 +105,43 @@ log_info "web_vuln.sh: URL validated — $URL"
     echo "---"
 } > "$NIKTO_OUT"
 
+NIKTO_TOOL_FAILED=0
+
 if ! command -v nikto &>/dev/null; then
     log_warn "web_vuln.sh: nikto not found (install: pacman -S nikto)"
     echo "[SKIPPED] nikto not installed." >> "$NIKTO_OUT"
 else
     log_info "web_vuln.sh: running nikto against $URL"
-    # -Tuning 123b : run interesting files, misconfigurations, default files, and software vulnerabilities
-    # (Excludes 4: XSS/Scripting, which is heavy, but we run default if not tuning)
-    # Actually just run standard scan but filter out header noise.
     # -maxtime 5m : bound execution time
-    ec=0
-    # Capture output, filter out header-absence noise already reported by TASK-WEB-001
-    nikto -h "$URL" -maxtime 5m -ask no -C all 2>&1 | \
+    #
+    # nikto's own exit code is captured directly from the command
+    # substitution, NOT from the downstream grep filter — grep -vE exits 1
+    # whenever it filters every line, which is not a nikto failure and must
+    # not be confused with one. This mirrors the fix applied to
+    # web_fingerprint.sh's whatweb invocation for the same underlying reason.
+    nikto_ec=0
+    NIKTO_RAW=$(nikto -h "$URL" -maxtime 5m -ask no -C all 2>&1) || nikto_ec=$?
+    # Filter out header-absence noise already reported by TASK-WEB-001
+    printf '%s\n' "$NIKTO_RAW" | \
         grep -vE -i "(X-Frame-Options|X-Content-Type-Options|Strict-Transport-Security|X-XSS-Protection|Content-Security-Policy|header is not present|header is not set|missing HttpOnly|missing Secure)" \
-        >> "$NIKTO_OUT" || ec=$?
-    
-    # nikto returns non-zero if it finds issues, which is fine.
-    log_success "web_vuln.sh: nikto complete. See $NIKTO_OUT"
+        >> "$NIKTO_OUT" || true
+
+    # nikto's own convention is to return non-zero when it simply finds
+    # issues to report — that is expected and NOT a tool failure. Exit
+    # code 1 specifically is nikto's "general error" code and IS treated
+    # as a genuine tool failure here, consistent with CONTRACT.md §2's
+    # "exit 1 = tool ran, reported an error" contract.
+    if [[ "$nikto_ec" -eq 1 ]]; then
+        log_warn "web_vuln.sh: nikto exited 1 (tool-level error, not just findings) — see $NIKTO_OUT"
+        NIKTO_TOOL_FAILED=1
+    else
+        log_success "web_vuln.sh: nikto complete. See $NIKTO_OUT"
+    fi
 fi
 
 # ── 3. Conditional CMS Scanners ───────────────────────────────────────────────
+
+WPSCAN_TOOL_FAILED=0
 
 if [[ -f "$WHATWEB_OUT" ]]; then
     if grep -qi "WordPress" "$WHATWEB_OUT"; then
@@ -141,19 +158,34 @@ if [[ -f "$WHATWEB_OUT" ]]; then
             log_warn "web_vuln.sh: wpscan not found"
             echo "[SKIPPED] wpscan not installed." >> "$WPSCAN_OUT"
         else
-            ec=0
             # --no-update avoids long wait
             # -e vp,vt,tt,cb,dbe,u,m : enumerate vulnerable plugins, themes, timthumbs, config backups, db exports, users, media
+            wpscan_ec=0
             wpscan --url "$URL" --no-update --no-banner \
                 -e vp,vt,tt,cb,dbe,u,m \
                 --random-user-agent \
-                --max-threads 10 >> "$WPSCAN_OUT" 2>&1 || ec=$?
-            
-            log_success "web_vuln.sh: wpscan complete. See $WPSCAN_OUT"
+                --max-threads 10 >> "$WPSCAN_OUT" 2>&1 || wpscan_ec=$?
+
+            # wpscan returns non-zero for a range of non-error outcomes
+            # (findings present, target unreachable but handled gracefully,
+            # etc). Exit code 1 specifically is wpscan's own documented
+            # general-error code; treat it, and only it, as a genuine tool
+            # failure, matching the same policy applied to nikto in this
+            # same file.
+            if [[ "$wpscan_ec" -eq 1 ]]; then
+                log_warn "web_vuln.sh: wpscan exited 1 (tool-level error) — see $WPSCAN_OUT"
+                WPSCAN_TOOL_FAILED=1
+            else
+                log_success "web_vuln.sh: wpscan complete. See $WPSCAN_OUT"
+            fi
         fi
     fi
 else
     log_info "web_vuln.sh: no whatweb.out found; skipping CMS-specific scanners"
+fi
+
+if [[ "$NIKTO_TOOL_FAILED" -eq 1 || "$WPSCAN_TOOL_FAILED" -eq 1 ]]; then
+    exit 1
 fi
 
 exit 0

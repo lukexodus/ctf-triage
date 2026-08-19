@@ -14,8 +14,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../lib/logging.sh"
 
-BASE_URL="${1:?Usage: $0 <url> <loot_dir>}"
-LOOT_DIR="${2:?Usage: $0 <url> <loot_dir>}"
+BASE_URL="${1:?Usage: $0 <url> <loot_dir> [flag_prefix]}"
+LOOT_DIR="${2:?Usage: $0 <url> <loot_dir> [flag_prefix]}"
 mkdir -p "$LOOT_DIR"
 OUT_FILE="${LOOT_DIR}/graphql_schema.out"
 
@@ -115,7 +115,7 @@ fi
 FOUND_SCHEMA=0
 
 for endpoint in "${ENDPOINTS[@]}"; do
-    # log_info "web_graphql.sh: Testing GraphQL endpoint: $endpoint"
+    log_info "web_graphql.sh: testing GraphQL endpoint: $endpoint"
     set +e
     # Time boxed curl, POST the query
     RESPONSE=$(curl -s -m 5 -X POST "$endpoint" \
@@ -153,6 +153,6 @@ if [[ $FOUND_SCHEMA -eq 1 ]]; then
     log_success "web_graphql.sh: Introspection complete. See $OUT_FILE"
     exit 0
 else
-    # log_info "web_graphql.sh: No GraphQL endpoint found, or introspection is disabled. (Skipped)"
+    log_info "web_graphql.sh: no GraphQL endpoint found, or introspection is disabled. (skipped)"
     exit 2
 fi

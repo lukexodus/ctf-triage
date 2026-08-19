@@ -149,7 +149,7 @@ _classify_and_store() {
 
 for target in "${UNIQUE_TARGETS[@]}"; do
     # Fetch HTML silently
-    html=$(curl --silent --max-time 5 --insecure -L "$target" 2>/dev/null) || true
+    html=$(curl --silent --max-time 5 --insecure -L --max-redirs 1 "$target" 2>/dev/null) || true
     [[ -z "$html" ]] && continue
     
     # 1. Parse <input name="X">, <select name="X">, <textarea name="X">

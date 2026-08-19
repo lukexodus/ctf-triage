@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # lib/web_artifacts.sh
-# Shared logic for TASK-WEB-004 and TASK-MISC-002: Hidden-artifact checklist
+# Shared logic for TASK-MISC-002: Hidden-artifact checklist
+#
+# NOTE: despite this file's name, it is NOT used by TASK-WEB-004
+# (modules/web_hidden.sh). That module has its own independent, more
+# complete implementation (real .git/config content validation, a larger
+# curated backup-pattern list, git-dumper integration, and flag-history
+# search) and does not source or call into this file. This file is
+# currently consumed only by modules/misc_hidden.sh (TASK-MISC-002).
+# If you are editing this file expecting the change to also affect
+# TASK-WEB-004's behavior, it will not — edit modules/web_hidden.sh
+# directly instead.
 
 check_hidden_artifacts() {
     local target="$1"

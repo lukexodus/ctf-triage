@@ -145,10 +145,12 @@ ec=0
 # -ac : Auto-calibration to filter out wildcard 404s
 # -w  : Wordlist
 # -u  : Target URL
-# -c  : Color output (we disable it with -t) Wait, let's use -s for silent or just redirect.
 # -noninteractive : Do not ask for input
-# We'll use JSON or normal output? Let's use standard output without colors.
-ffuf -ac -w "$WORDLIST" -u "${URL}FUZZ" -noninteractive -c=false >> "$FFUF_OUT" 2>&1 || ec=$?
+# (ffuf's -c flag is a bare boolean "colorize output" switch, default off —
+#  it takes no value and there is no -c=false form. Omitting -c entirely
+#  already gives uncolored output, which is what this script wants for its
+#  plain-text .out file.)
+ffuf -ac -w "$WORDLIST" -u "${URL}FUZZ" -noninteractive >> "$FFUF_OUT" 2>&1 || ec=$?
 
 # ffuf exits with 0 if it completes successfully, even if nothing was found.
 if [[ $ec -eq 0 ]]; then

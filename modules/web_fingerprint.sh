@@ -230,12 +230,21 @@ ec=0
 # --log-verbose   — plugin-level detail (which versions, what strings matched)
 # --max-threads=1 — single request only; we are NOT crawling
 # --follow-redirect=never — strict no-crawl; only the exact URL
-whatweb \
+#
+# IMPORTANT: whatweb's own exit code is captured directly into $ec BEFORE
+# piping into grep. Do NOT pipe whatweb directly into grep and rely on
+# pipefail — grep -v '^$' exits 1 whenever it filters out every line (i.e.
+# whenever whatweb's output was empty or all-blank), which is a normal,
+# non-error outcome, not a whatweb failure. Under `set -o pipefail`
+# (active at the top of this script), that grep exit code would silently
+# overwrite whatweb's real exit code if grep ran inside the same pipeline.
+WHATWEB_RAW=$(whatweb \
     --color=never \
     --log-verbose="$WHATWEB_OUT" \
     --max-threads=1 \
     --follow-redirect=never \
-    "$URL" 2>&1 | grep -v '^$' >> "$WHATWEB_OUT" || ec=$?
+    "$URL" 2>&1) || ec=$?
+printf '%s\n' "$WHATWEB_RAW" | grep -v '^$' >> "$WHATWEB_OUT" || true
 
 if [[ $ec -eq 0 ]]; then
     log_success "web_fingerprint.sh: whatweb + headers complete. See $WHATWEB_OUT / $HEADERS_OUT"

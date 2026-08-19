@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# modules/web.sh — TASK-WEB-001..005
+# modules/web.sh — TASK-WEB-001..006
 #
 # Web-challenge triage dispatcher.
 # Sub-modules run sequentially: fingerprint first, then scanners that
@@ -43,16 +43,21 @@ _run() {
 _run "TASK-WEB-001 fingerprint+headers" must  "${SCRIPT_DIR}/web_fingerprint.sh"
 # TASK-WEB-002..006 — dispatched individually, priority matches each
 # task's declared tier in docs/MASTER-TASKLIST.md Phase 8.
-[[ -x "${SCRIPT_DIR}/web_fuzz.sh" ]] && \
-    _run "TASK-WEB-002 content discovery" must "${SCRIPT_DIR}/web_fuzz.sh" || true
-[[ -x "${SCRIPT_DIR}/web_vuln.sh" ]] && \
-    _run "TASK-WEB-003 known-vuln scan" should "${SCRIPT_DIR}/web_vuln.sh" || true
-[[ -x "${SCRIPT_DIR}/web_hidden.sh" ]] && \
-    _run "TASK-WEB-004 source/config disclosure" must "${SCRIPT_DIR}/web_hidden.sh" || true
-[[ -x "${SCRIPT_DIR}/web_params.sh" ]] && \
-    _run "TASK-WEB-005 parameter report" should "${SCRIPT_DIR}/web_params.sh" || true
-[[ -x "${SCRIPT_DIR}/web_graphql.sh" ]] && \
-    _run "TASK-WEB-006 GraphQL introspection" stretch "${SCRIPT_DIR}/web_graphql.sh" || true
+_dispatch_optional() {
+    local label="$1" priority="$2" script="$3"
+    if [[ -x "$script" ]]; then
+        _run "$label" "$priority" "$script"
+    else
+        log_warn "web.sh: ${label} skipped — script not found or not executable: ${script}"
+        [[ "$priority" == "must" ]] && batch_exit=1
+    fi
+}
+
+_dispatch_optional "TASK-WEB-002 content discovery" must "${SCRIPT_DIR}/web_fuzz.sh"
+_dispatch_optional "TASK-WEB-003 known-vuln scan" should "${SCRIPT_DIR}/web_vuln.sh"
+_dispatch_optional "TASK-WEB-004 source/config disclosure" must "${SCRIPT_DIR}/web_hidden.sh"
+_dispatch_optional "TASK-WEB-005 parameter report" should "${SCRIPT_DIR}/web_params.sh"
+_dispatch_optional "TASK-WEB-006 GraphQL introspection" should "${SCRIPT_DIR}/web_graphql.sh"
 
 log_info "web.sh: done — exit ${batch_exit}"
 exit "$batch_exit"
