@@ -53,7 +53,9 @@ if tshark -G fields 2>/dev/null | grep -q -E $'\tusb\.data\t' 2>/dev/null; then
     FILTER="${FILTER} || usb.data"
 fi
 
+set +e
 HID_DATA=$(tshark -r "$CHALLENGE" -Y "$FILTER" -T fields "${FIELDS[@]}" 2>/dev/null | sed -e 's/^[[:space:]]*//' | grep -v '^$')
+set -e
 
 if [[ -z "$HID_DATA" ]]; then
     log_warn "network_usb_hid.sh: No HID capture data found in pcap."
