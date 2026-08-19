@@ -26,11 +26,19 @@ fi
 
 log_info "osint_triage.sh: Extracting file metadata with exiftool (TASK-OSINT-001)..."
 
-# Run exiftool
-exiftool "$CHALLENGE_ABS" > "$EXIF_OUT" 2>&1
+# Run exiftool — guarded against set -e; a non-zero exiftool exit on a
+# given artifact (corrupted/unsupported file, etc.) is an expected outcome
+# for this tool, not a script-level error, and should not abort the module.
+set +e
+timeout 30 exiftool "$CHALLENGE_ABS" > "$EXIF_OUT" 2>&1
+EXIFTOOL_STATUS=$?
+set -e
+if [[ $EXIFTOOL_STATUS -ne 0 ]]; then
+    log_warn "osint_triage.sh: exiftool exited $EXIFTOOL_STATUS on this artifact; see $EXIF_OUT for details."
+fi
 
 # Parse GPS coordinates if present and convert to google maps link
-GPS_RAW=$(exiftool -c "%.6f" -gpslatitude -gpslongitude -S "$CHALLENGE_ABS" 2>/dev/null || true)
+GPS_RAW=$(timeout 30 exiftool -c "%.6f" -gpslatitude -gpslongitude -S "$CHALLENGE_ABS" 2>/dev/null || true)
 if [[ -n "$GPS_RAW" ]]; then
     MAPS_LINK=$(printf '%s' "$GPS_RAW" | python3 -c '
 import sys, re
@@ -57,7 +65,7 @@ if [[ "$MIME_TYPE" == image/* ]]; then
     log_info "osint_triage.sh: Target is an image. Uploading to tmpfiles.org for reverse search..."
     
     set +e
-    UPLOAD_RESP=$(curl -s -F "file=@$CHALLENGE_ABS" https://tmpfiles.org/api/v1/upload)
+    UPLOAD_RESP=$(timeout 30 curl -s -F "file=@$CHALLENGE_ABS" https://tmpfiles.org/api/v1/upload)
     UPLOAD_STATUS=$?
     set -e
     

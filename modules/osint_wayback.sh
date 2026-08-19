@@ -52,7 +52,7 @@ if [[ -z "$DOMAIN" ]]; then
 fi
 
 if [[ -z "$DOMAIN" ]]; then
-    # log_info "osint_wayback.sh: No valid domain found in input. Skipping."
+    log_info "osint_wayback.sh: No valid domain found in input. Skipping."
     exit 2
 fi
 

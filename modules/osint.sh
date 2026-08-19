@@ -55,16 +55,16 @@ _run() {
 log_info "osint.sh: starting OSINT triage on $CHALLENGE"
 
 # TASK-OSINT-001
-_run "TASK-OSINT-001 exiftool + reverse image search" stretch "${SCRIPT_DIR}/osint_triage.sh"
+_run "TASK-OSINT-001 exiftool + reverse image search" should "${SCRIPT_DIR}/osint_triage.sh"
 
 # TASK-OSINT-002
-_run "TASK-OSINT-002 domain/infra lookups" stretch "${SCRIPT_DIR}/osint_infra.sh"
+_run "TASK-OSINT-002 domain/infra lookups" should "${SCRIPT_DIR}/osint_infra.sh"
 
 # TASK-OSINT-003
 _run "TASK-OSINT-003 username correlation" stretch "${SCRIPT_DIR}/osint_username.sh"
 
 # TASK-OSINT-004
-_run "TASK-OSINT-004 Wayback snapshots" stretch "${SCRIPT_DIR}/osint_wayback.sh"
+_run "TASK-OSINT-004 Wayback snapshots" should "${SCRIPT_DIR}/osint_wayback.sh"
 
 log_info "osint.sh: done — exit ${batch_exit}"
 exit "$batch_exit"

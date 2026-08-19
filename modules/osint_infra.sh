@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
-FLAG_PREFIX="${3:-flag}"
+FLAG_PREFIX="${3:-flag{}"
 
 mkdir -p "$LOOT_DIR"
 
@@ -70,16 +70,16 @@ for dom in "${FILTERED_DOMAINS[@]}"; do
         echo "------------------------------------------------------" >> "$DIG_OUT"
         
         echo -e "\n[A Records]" >> "$DIG_OUT"
-        dig +short "$dom" A >> "$DIG_OUT" || true
+        timeout 15 dig +short "$dom" A >> "$DIG_OUT" || true
         
         echo -e "\n[MX Records]" >> "$DIG_OUT"
-        dig +short "$dom" MX >> "$DIG_OUT" || true
+        timeout 15 dig +short "$dom" MX >> "$DIG_OUT" || true
         
         echo -e "\n[NS Records]" >> "$DIG_OUT"
-        dig +short "$dom" NS >> "$DIG_OUT" || true
+        timeout 15 dig +short "$dom" NS >> "$DIG_OUT" || true
         
         echo -e "\n[TXT Records]" >> "$DIG_OUT"
-        TXT_RECS=$(dig +short "$dom" TXT || true)
+        TXT_RECS=$(timeout 15 dig +short "$dom" TXT || true)
         echo "$TXT_RECS" >> "$DIG_OUT"
         
         # Check TXT records specifically for flag-shaped content
@@ -102,7 +102,7 @@ for dom in "${FILTERED_DOMAINS[@]}"; do
         echo -e "\n------------------------------------------------------" >> "$WHOIS_OUT"
         echo "Domain: $dom" >> "$WHOIS_OUT"
         echo "------------------------------------------------------" >> "$WHOIS_OUT"
-        whois "$dom" >> "$WHOIS_OUT" 2>/dev/null || true
+        timeout 20 whois "$dom" >> "$WHOIS_OUT" 2>/dev/null || true
     else
         log_warn "osint_infra.sh: whois not found in PATH."
     fi
@@ -113,7 +113,7 @@ for dom in "${FILTERED_DOMAINS[@]}"; do
     echo "------------------------------------------------------" >> "$CRTSH_OUT"
     
     set +e
-    CRTSH_RESP=$(curl -s "https://crt.sh/?q=${dom}&output=json")
+    CRTSH_RESP=$(timeout 20 curl -s "https://crt.sh/?q=${dom}&output=json")
     CRTSH_STATUS=$?
     set -e
     
