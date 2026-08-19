@@ -70,58 +70,32 @@ elif command -v honggfuzz &> /dev/null; then
     HAS_HONGGFUZZ=1
 fi
 
-CRASH_COUNT=0
-
-if [[ $HAS_AFL -eq 1 ]]; then
-    log_info "rev_fuzz.sh: Using afl-fuzz..."
-    AFL_OUT="${FUZZ_DIR}/afl_out"
-    mkdir -p "$AFL_OUT"
-    
-    AFL_FLAGS="-n"
-    if command -v afl-qemu-trace &> /dev/null; then
-        AFL_FLAGS="-Q"
-    fi
-    
-    set +e
-    export AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1
-    export AFL_SKIP_CPUFREQ=1
-    export AFL_NO_UI=1
-    timeout "$FUZZ_TIMEOUT" afl-fuzz $AFL_FLAGS -i "$SEED_DIR" -o "$AFL_OUT" -- "$CHALLENGE_ABS" > /dev/null 2>&1
-    set -e
-    
-    # AFL saves crashes in afl_out/default/crashes or afl_out/crashes depending on afl++ vs old afl
-    if [[ -d "${AFL_OUT}/default/crashes" ]]; then
-        find "${AFL_OUT}/default/crashes/" -type f -not -name "README.txt" -exec cp {} "$CRASHES_DIR/" \; 2>/dev/null || true
-    elif [[ -d "${AFL_OUT}/crashes" ]]; then
-        find "${AFL_OUT}/crashes/" -type f -not -name "README.txt" -exec cp {} "$CRASHES_DIR/" \; 2>/dev/null || true
-    fi
-    
-    CRASH_COUNT=$(find "$CRASHES_DIR" -type f | wc -l)
-    
-    echo "=== TASK-REV-004: Fuzzing Summary (afl-fuzz) ===" > "$FUZZ_SUMMARY"
-    echo "Duration: ${FUZZ_TIMEOUT}s" >> "$FUZZ_SUMMARY"
-    echo "Unique Crashes Found: $CRASH_COUNT" >> "$FUZZ_SUMMARY"
-    echo "Crashes saved to: $CRASHES_DIR" >> "$FUZZ_SUMMARY"
-    
-elif [[ $HAS_HONGGFUZZ -eq 1 ]]; then
-    log_info "rev_fuzz.sh: Using honggfuzz..."
-    
-    set +e
-    timeout "$FUZZ_TIMEOUT" honggfuzz -i "$SEED_DIR" -W "$CRASHES_DIR" --run_time "$FUZZ_TIMEOUT" -q -- "$CHALLENGE_ABS" > /dev/null 2>&1
-    set -e
-    
-    CRASH_COUNT=$(find "$CRASHES_DIR" -type f | wc -l)
-    
-    echo "=== TASK-REV-004: Fuzzing Summary (honggfuzz) ===" > "$FUZZ_SUMMARY"
-    echo "Duration: ${FUZZ_TIMEOUT}s" >> "$FUZZ_SUMMARY"
-    echo "Unique Crashes Found: $CRASH_COUNT" >> "$FUZZ_SUMMARY"
-    echo "Crashes saved to: $CRASHES_DIR" >> "$FUZZ_SUMMARY"
-    
-else
+if [[ $HAS_AFL -eq 0 && $HAS_HONGGFUZZ -eq 0 ]]; then
     log_warn "rev_fuzz.sh: No supported fuzzer (afl-fuzz/honggfuzz) found in PATH. Skipping."
     echo "No fuzzer found." > "$FUZZ_SUMMARY"
     exit 2
 fi
+
+FUZZER_ARG="afl"
+[[ $HAS_HONGGFUZZ -eq 1 ]] && FUZZER_ARG="honggfuzz"
+
+WORKER="${SCRIPT_DIR}/../lib/rev_fuzz_worker.sh"
+JOBS=$(mktemp)
+trap 'rm -f "$JOBS"' EXIT
+
+JOB_TIMEOUT=$((FUZZ_TIMEOUT + 15))
+cat <<EOF > "$JOBS"
+${JOB_TIMEOUT}	must	${FUZZ_SUMMARY}	bash "$(printf '%q' "$WORKER")" "$(printf '%q' "$FUZZER_ARG")" "$(printf '%q' "$CHALLENGE_ABS")" "$(printf '%q' "$SEED_DIR")" "$(printf '%q' "$FUZZ_DIR")" "$(printf '%q' "$CRASHES_DIR")" "$(printf '%q' "$FUZZ_SUMMARY")" "$(printf '%q' "$FUZZ_TIMEOUT")"
+EOF
+
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || true
+
+# Idempotent re-derivation of the crash count and success/info log line, so this
+# runs correctly whether the runner.sh call above did fresh work or hit a
+# resume sentinel and skipped the fuzzer invocation entirely — CRASHES_DIR
+# persists across runs either way (it's a loot-directory path, not a
+# runner.sh temp-workspace path), so re-reading it here is always safe.
+CRASH_COUNT=$(find "$CRASHES_DIR" -type f 2>/dev/null | wc -l)
 
 if [[ $CRASH_COUNT -gt 0 ]]; then
     log_success "rev_fuzz.sh: Fuzzing complete. Found $CRASH_COUNT unique crashes! See $CRASHES_DIR"

@@ -27,23 +27,22 @@ PACKER_OUT="${LOOT_DIR}/packer_id.out"
 
 log_info "rev_triage.sh: Running static triage (TASK-REV-001)..."
 
-# 1. strings
-log_info "rev_triage.sh: Extracting strings..."
-strings -n 8 "$CHALLENGE_ABS" > "$STRINGS_OUT" || true
+# Dispatch strings and checksec as an independent, parallelizable batch.
+WORKER="${SCRIPT_DIR}/../lib/rev_triage_worker.sh"
+JOBS=$(mktemp)
+trap 'rm -f "$JOBS"' EXIT
 
-# 2. checksec
-log_info "rev_triage.sh: Running checksec..."
-if command -v checksec &> /dev/null; then
-    if checksec --help 2>&1 | grep -q -- "--file"; then
-        checksec --file="$CHALLENGE_ABS" > "$CHECKSEC_OUT" 2>&1 || true
-    else
-        checksec file "$CHALLENGE_ABS" > "$CHECKSEC_OUT" 2>&1 || true
-    fi
-else
-    echo "checksec not found in PATH." > "$CHECKSEC_OUT"
-fi
+cat <<EOF > "$JOBS"
+30	must	${STRINGS_OUT}	bash "$(printf '%q' "$WORKER")" strings "$(printf '%q' "$CHALLENGE_ABS")"
+30	should	${CHECKSEC_OUT}	bash "$(printf '%q' "$WORKER")" checksec "$(printf '%q' "$CHALLENGE_ABS")"
+EOF
 
-# 3. file & packer/language identification
+log_info "rev_triage.sh: dispatching strings+checksec batch to runner.sh"
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || true
+
+# 3. file & packer/language identification (unchanged — orchestration logic
+#    native to this module, depends on $STRINGS_OUT already existing, not a
+#    sub-tool invocation in its own right)
 log_info "rev_triage.sh: Identifying file type and packers..."
 FILE_OUT=$(file "$CHALLENGE_ABS")
 echo "=== File Output ===" > "$PACKER_OUT"

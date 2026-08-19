@@ -38,54 +38,22 @@ if ! command -v r2 &> /dev/null; then
     exit 2
 fi
 
-log_info "rev_disasm.sh: Extracting functions with radare2 (TASK-REV-002)..."
-FUNCS=$(r2 -qq -c 'aaa; afl' "$CHALLENGE_ABS" 2>/dev/null | awk '{print $4}' || true)
+log_info "rev_disasm.sh: Dispatching disassembly worker to runner.sh (TASK-REV-002)..."
+WORKER="${SCRIPT_DIR}/../lib/rev_disasm_worker.sh"
+JOBS=$(mktemp)
+trap 'rm -f "$JOBS"' EXIT
 
-if [[ -z "$FUNCS" ]]; then
-    log_warn "rev_disasm.sh: No functions found. Binary may be stripped or unreadable."
-    echo "No functions could be identified." > "$R2_OUT"
-    exit 0
+cat <<EOF > "$JOBS"
+120	must	${R2_OUT}	bash "$(printf '%q' "$WORKER")" "$(printf '%q' "$CHALLENGE_ABS")"
+EOF
+
+DISASM_EXIT=0
+bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || DISASM_EXIT=$?
+
+if [[ "$DISASM_EXIT" -eq 0 ]]; then
+    log_success "rev_disasm.sh: Disassembly complete. Output: ${R2_OUT}"
+else
+    log_warn "rev_disasm.sh: Disassembly worker reported a non-zero batch result (exit ${DISASM_EXIT}); see ${R2_OUT} for whatever was captured."
 fi
 
-# Categorize functions
-HIGH_PRIORITY=()
-OTHER_FUNCS=()
-
-for func in $FUNCS; do
-    # Skip noisy standard library/linker stubs
-    if [[ "$func" =~ ^imp\. || "$func" == "sym._init" || "$func" == "sym._fini" || "$func" == "entry0" || "$func" =~ \.deregister_ || "$func" =~ \.register_ ]]; then
-        continue
-    fi
-    
-    if echo "$func" | grep -iqE "main|flag|check|win"; then
-        HIGH_PRIORITY+=("$func")
-    else
-        OTHER_FUNCS+=("$func")
-    fi
-done
-
-echo "=== TASK-REV-002: Headless Disassembly Dump ===" > "$R2_OUT"
-echo "Prioritized Functions: ${HIGH_PRIORITY[*]:-None}" >> "$R2_OUT"
-echo "------------------------------------------------" >> "$R2_OUT"
-
-R2_SCRIPT=$(mktemp)
-echo "aaa" > "$R2_SCRIPT"
-
-for f in "${HIGH_PRIORITY[@]}"; do
-    echo "!echo \">>> Function: $f\"" >> "$R2_SCRIPT"
-    echo "pdf @ $f" >> "$R2_SCRIPT"
-    echo "!echo \"\"" >> "$R2_SCRIPT"
-done
-
-for f in "${OTHER_FUNCS[@]}"; do
-    echo "!echo \">>> Function: $f\"" >> "$R2_SCRIPT"
-    echo "pdf @ $f" >> "$R2_SCRIPT"
-    echo "!echo \"\"" >> "$R2_SCRIPT"
-done
-
-log_info "rev_disasm.sh: Dumping disassembly to ${R2_OUT}..."
-r2 -qq -i "$R2_SCRIPT" "$CHALLENGE_ABS" >> "$R2_OUT" 2>/dev/null || true
-rm -f "$R2_SCRIPT"
-
-log_success "rev_disasm.sh: Disassembly complete. Output: ${R2_OUT}"
 exit 0
