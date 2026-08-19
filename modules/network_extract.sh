@@ -97,6 +97,46 @@ for stream in $STREAMS; do
         echo -e "\n[Stream $stream - FTP/POP/IMAP/Telnet Creds]" >> "$CREDS_OUT"
         echo "$CMD_MATCH" | sed 's/^/  /g' >> "$CREDS_OUT"
     fi
+
+    # Telnet prompt-response cleartext sequences
+    set +e
+    TELNET_MATCH=$(echo "$STREAM_DATA" | awk '
+/^(==|Follow:|Filter:|Node |[0-9]+$|\t[0-9]+$)/ { next }
+{
+    line = $0
+    sub(/^[ \t]+/, "", line)
+    sub(/[ \t]+$/, "", line)
+}
+tolower(line) ~ /^([a-z0-9_-]*login|password|passwd|pwd|user|username):[ \t]*$/ {
+    prompt = line
+    response = ""
+    got_next = 0
+    while ((status = getline) > 0) {
+        if ($0 ~ /^(==|Follow:|Filter:|Node |[0-9]+$|\t[0-9]+$)/) continue
+        nxt = $0
+        sub(/^[ \t]+/, "", nxt)
+        sub(/[ \t]+$/, "", nxt)
+        if (nxt == "") continue
+        if (tolower(nxt) ~ /^([a-z0-9_-]*login|password|passwd|pwd|user|username):[ \t]*$/) {
+            print prompt " [empty/incomplete response]"
+            prompt = nxt
+            continue
+        }
+        response = nxt
+        got_next = 1
+        break
+    }
+    if (got_next && response != "") {
+        print prompt " " response
+    } else {
+        print prompt " [empty/incomplete response]"
+    }
+}')
+    set -e
+    if [[ -n "$TELNET_MATCH" ]]; then
+        echo -e "\n[Stream $stream - Telnet Cleartext Creds]" >> "$CREDS_OUT"
+        echo "$TELNET_MATCH" | sed 's/^/  /g' >> "$CREDS_OUT"
+    fi
 done
 
 if [[ $(wc -l < "$CREDS_OUT") -le 1 ]]; then

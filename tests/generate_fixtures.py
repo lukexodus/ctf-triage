@@ -173,6 +173,38 @@ def make_http_pcap():
         f.write(pcap_header + pkt_header + pkt)
     print(f"Generated HTTP PCAP: {path}")
 
+def make_telnet_pcap():
+    # Make a valid Ethernet/IP/TCP PCAP containing a cleartext Telnet login session
+    path = os.path.join(FIXTURE_DIR, "telnet_login.pcap")
+    pcap_header = struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1)
+    eth = struct.pack('>6s6sH', b'\x00'*6, b'\x00'*6, 0x0800)
+
+    server_ip = b'\x0a\x00\x00\x01'
+    client_ip = b'\x0a\x00\x00\x02'
+    server_port = 23
+    client_port = 1234
+
+    packets_data = [
+        # (src_ip, dst_ip, src_port, dst_port, seq, ack, payload)
+        (server_ip, client_ip, server_port, client_port, 1, 1, b"login: "),
+        (client_ip, server_ip, client_port, server_port, 1, 8, b"testuser\r\n"),
+        (server_ip, client_ip, server_port, client_port, 8, 11, b"Password: "),
+        (client_ip, server_ip, client_port, server_port, 11, 18, b"hunter2\r\n"),
+    ]
+
+    pcap_data = bytearray(pcap_header)
+    for idx, (s_ip, d_ip, s_port, d_port, seq, ack, payload) in enumerate(packets_data):
+        ip = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + 20 + len(payload), idx + 1, 0, 64, 6, 0, s_ip, d_ip)
+        tcp = struct.pack('>HHIIBBHHH', s_port, d_port, seq, ack, 0x50, 0x18, 8192, 0, 0)
+        pkt = eth + ip + tcp + payload
+        pkt_header = struct.pack('<IIII', 1600000000 + idx, 0, len(pkt), len(pkt))
+        pcap_data.extend(pkt_header + pkt)
+
+    with open(path, "wb") as f:
+        f.write(pcap_data)
+    print(f"Generated Telnet PCAP: {path}")
+
+
 def make_usb_pcap():
     # Make a valid Linux USB mmapped Interrupt PCAP with standard keyboard layout
     # keycode 9 ('f'), keycode 15 ('l'), keycode 4 ('a'), keycode 10 ('g'), keycode 47 ('[')
@@ -364,6 +396,7 @@ if __name__ == "__main__":
     make_mp4()
     make_mbr()
     make_http_pcap()
+    make_telnet_pcap()
     make_usb_pcap()
     make_elf()
     make_upx_elf()
