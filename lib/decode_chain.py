@@ -279,16 +279,25 @@ def decode_chain(
         if result is None or result == data or len(result) == 0:
             continue
 
-        # Text-likeness gate: binary decoders are exempt at this level;
-        # they must produce text-like output after the next recursion step.
-        if name not in _BINARY_DECODERS and not _is_text_like(result, min_printable):
-            continue
-
-        # Recursively try to decode the result further
+        # Recursively try to decode the result further — even if the
+        # intermediate result is binary (e.g. base64 → gzip bytes).
         deeper, deeper_chain = decode_chain(
             result, max_depth, min_printable, flag_prefix, _depth + 1, _chain + [name]
         )
-        return deeper, deeper_chain
+
+        # Text-likeness gate: applied to the FINAL result of the chain,
+        # not to intermediate steps.  This lets base64(gzip(plaintext))
+        # work: base64 produces binary gzip bytes, gzip produces text.
+        # Binary decoders (gzip/zlib) are exempt because their output
+        # is expected to be the next layer's input.
+        if deeper_chain != _chain + [name]:
+            # Recursion went deeper — trust its result
+            return deeper, deeper_chain
+        # Recursion stopped here — this is the final output; check text-likeness
+        if name in _BINARY_DECODERS or _is_text_like(result, min_printable):
+            return deeper, deeper_chain
+        # Non-text final output from a text decoder — skip this candidate
+        continue
 
     # Nothing decoded at this depth
     return data, _chain

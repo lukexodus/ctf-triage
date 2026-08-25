@@ -75,6 +75,66 @@ def hex_dump(data, limit=256):
         dump_lines.append(f"... ({len(data) - limit} bytes truncated) ...")
     return "\n".join(dump_lines)
 
+
+def _find_eof_offset(challenge_path, start_offset, description, file_size):
+    """Find the actual end-of-file offset for known image/archive formats
+    by scanning for format-specific EOF markers.
+    
+    Returns the byte offset just past the EOF marker, or None if format
+    is unknown or marker not found.
+    """
+    desc_lower = description.lower()
+    
+    try:
+        with open(challenge_path, 'rb') as f:
+            # PNG: ends with IEND chunk (00 00 00 00 49 45 4E 44 AE 42 60 82)
+            if 'png image' in desc_lower or 'png,' in desc_lower:
+                # IEND marker: the 4-byte CRC after IEND type = total 12 bytes
+                # Search for the IEND chunk type bytes
+                f.seek(start_offset)
+                data = f.read(min(file_size - start_offset, 50 * 1024 * 1024))  # cap at 50MB
+                iend_marker = b'IEND\xae\x42\x60\x82'
+                pos = data.find(iend_marker)
+                if pos != -1:
+                    # IEND chunk: 4 bytes length + 4 bytes "IEND" + 4 bytes CRC
+                    # The marker we found is "IEND" + CRC (8 bytes), but there are
+                    # 4 length bytes before "IEND". The end of the PNG is after the CRC.
+                    return start_offset + pos + len(iend_marker)
+            
+            # JPEG: ends with FFD9
+            if 'jpeg' in desc_lower or 'jfif' in desc_lower or 'exif' in desc_lower:
+                f.seek(start_offset)
+                data = f.read(min(file_size - start_offset, 50 * 1024 * 1024))
+                # Find the LAST FFD9 (JPEG can have embedded thumbnails with their own FFD9)
+                pos = data.rfind(b'\xff\xd9')
+                if pos != -1:
+                    return start_offset + pos + 2
+            
+            # GIF: ends with 0x3B (trailer byte)
+            if 'gif image' in desc_lower or 'gif,' in desc_lower:
+                f.seek(start_offset)
+                data = f.read(min(file_size - start_offset, 50 * 1024 * 1024))
+                pos = data.rfind(b'\x3b')
+                if pos != -1:
+                    return start_offset + pos + 1
+            
+            # ZIP: ends after End of Central Directory record
+            if 'zip archive' in desc_lower:
+                f.seek(start_offset)
+                data = f.read(min(file_size - start_offset, 50 * 1024 * 1024))
+                # EOCD signature: PK\x05\x06
+                eocd_sig = b'\x50\x4b\x05\x06'
+                pos = data.rfind(eocd_sig)
+                if pos != -1:
+                    # EOCD is at least 22 bytes; comment length is at offset 20-21
+                    if pos + 22 <= len(data):
+                        comment_len = int.from_bytes(data[pos+20:pos+22], 'little')
+                        return start_offset + pos + 22 + comment_len
+    except (IOError, OSError):
+        pass
+    
+    return None
+
 def main():
     if len(sys.argv) < 4:
         print("Usage: stego_trailing.py <challenge_file> <binwalk_out> <output_file> [flag_format]")
@@ -127,15 +187,19 @@ def main():
         last_entry_end = 0
         
         for i, e in enumerate(entries):
-            # Parse size
+            # Try multiple methods to determine end offset:
+            # 1. Parse binwalk description for explicit size
             size_match = re.search(r'(?:total\s+)?size:\s*(\d+)', e["description"], re.IGNORECASE)
             if size_match:
                 size = int(size_match.group(1))
                 end_offset = e["offset"] + size
             else:
-                # If no size, we assume it spans to the next entry or end of file
-                next_offset = entries[i+1]["offset"] if i + 1 < len(entries) else file_size
-                end_offset = next_offset
+                # 2. For known formats, find actual EOF markers in the file
+                end_offset = _find_eof_offset(challenge_path, e["offset"], e["description"], file_size)
+                if end_offset is None:
+                    # 3. Fallback: assume it spans to the next entry or EOF
+                    next_offset = entries[i+1]["offset"] if i + 1 < len(entries) else file_size
+                    end_offset = next_offset
                 
             if end_offset > max_end_offset:
                 max_end_offset = end_offset

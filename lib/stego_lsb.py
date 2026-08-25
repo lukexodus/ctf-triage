@@ -45,24 +45,39 @@ def find_strings(byte_array, mode):
 
 def extract_audio_lsb(audio_path):
     print("=== stego_lsb.py: Audio LSB supplement ===")
-    print("NOTE: This pass extracts the naive LSB of the raw audio frames.\n")
+    print("NOTE: This pass extracts the naive LSB of each audio sample.\n")
     
     try:
         w = wave.open(audio_path, 'rb')
         frames = w.readframes(w.getnframes())
+        sample_width = w.getsampwidth()
+        w.close()
     except Exception as e:
         print(f"Error opening WAV file: {e}")
         return
 
-    bits = []
-    for b in frames:
-        bits.append(str(b & 1))
+    # Extract LSB from each sample, not each raw byte.
+    # For 16-bit audio (sample_width=2), take the LSB of the low byte
+    # of each sample (every 2nd byte starting at index 0 for little-endian).
+    bits = bytearray()
+    step = sample_width  # bytes per sample
+    for i in range(0, len(frames), step):
+        bits.append(frames[i] & 1)
         
-    bit_str = "".join(bits)
-    byte_array = bits_to_bytes(bit_str)
+    byte_array = bits_to_bytes_fast(bits)
     
-    if not find_strings(byte_array, "Audio Frame"):
+    if not find_strings(byte_array, "Audio Sample"):
         print("No significant readable strings found in naive LSB pass.")
+
+def bits_to_bytes_fast(bit_array):
+    """Convert a bytearray of 0/1 values to decoded bytes. Memory-efficient."""
+    byte_arr = bytearray()
+    for i in range(0, len(bit_array) - 7, 8):
+        val = 0
+        for j in range(8):
+            val = (val << 1) | bit_array[i + j]
+        byte_arr.append(val)
+    return byte_arr
 
 def extract_image_lsb(image_path):
     try:
@@ -84,22 +99,23 @@ def extract_image_lsb(image_path):
 
     img = img.convert("RGBA")
     
+    # Use bytearrays instead of string lists for memory efficiency (B11 fix)
     bits = {
-        "RGB": [],
-        "BGR": [],
-        "R": [],
-        "G": [],
-        "B": [],
-        "A": []
+        "RGB": bytearray(),
+        "BGR": bytearray(),
+        "R": bytearray(),
+        "G": bytearray(),
+        "B": bytearray(),
+        "A": bytearray()
     }
 
     try:
         pixels = img.getdata()
         for r, g, b, a in pixels:
-            rb, gb, bb, ab = str(r & 1), str(g & 1), str(b & 1), str(a & 1)
+            rb, gb, bb, ab = r & 1, g & 1, b & 1, a & 1
             
-            bits["RGB"].extend([rb, gb, bb])
-            bits["BGR"].extend([bb, gb, rb])
+            bits["RGB"].extend((rb, gb, bb))
+            bits["BGR"].extend((bb, gb, rb))
             bits["R"].append(rb)
             bits["G"].append(gb)
             bits["B"].append(bb)
@@ -110,8 +126,7 @@ def extract_image_lsb(image_path):
 
     found_strings = False
     for mode, bit_list in bits.items():
-        bit_str = "".join(bit_list)
-        byte_array = bits_to_bytes(bit_str)
+        byte_array = bits_to_bytes_fast(bit_list)
         if find_strings(byte_array, mode):
             found_strings = True
 

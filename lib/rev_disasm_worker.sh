@@ -49,15 +49,15 @@ R2_SCRIPT=$(mktemp)
 echo "aaa" > "$R2_SCRIPT"
 
 for f in "${HIGH_PRIORITY[@]}"; do
-    echo "!echo \">>> Function: $f\"" >> "$R2_SCRIPT"
+    echo "?e >>> Function: $f" >> "$R2_SCRIPT"
     echo "pdf @ $f" >> "$R2_SCRIPT"
-    echo "!echo \"\"" >> "$R2_SCRIPT"
+    echo "?e " >> "$R2_SCRIPT"
 done
 
 for f in "${OTHER_FUNCS[@]}"; do
-    echo "!echo \">>> Function: $f\"" >> "$R2_SCRIPT"
+    echo "?e >>> Function: $f" >> "$R2_SCRIPT"
     echo "pdf @ $f" >> "$R2_SCRIPT"
-    echo "!echo \"\"" >> "$R2_SCRIPT"
+    echo "?e " >> "$R2_SCRIPT"
 done
 
 log_info "rev_disasm_worker.sh: Dumping disassembly..."

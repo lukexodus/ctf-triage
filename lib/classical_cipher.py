@@ -73,7 +73,7 @@ def get_ioc(text_alpha):
 
 def caesar_shifts(text, top_n=3):
     results = []
-    for shift in range(1, 26):
+    for shift in range(0, 26):
         res = []
         for c in text:
             if 'a' <= c <= 'z':
@@ -105,7 +105,7 @@ def monogram_score(text):
 
 def caesar_shifts_monogram_only(text, top_n=1):
     results = []
-    for shift in range(1, 26):
+    for shift in range(0, 26):
         res = []
         for c in text:
             if 'a' <= c <= 'z':
