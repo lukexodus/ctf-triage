@@ -56,10 +56,10 @@ _run() {
 log_info "network.sh: starting network triage on $CHALLENGE"
 
 # TASK-NETWORK-001
-_run "TASK-NETWORK-001 tshark protocol/conversation stats" stretch "${SCRIPT_DIR}/network_stats.sh"
+_run "TASK-NETWORK-001 tshark protocol/conversation stats" must "${SCRIPT_DIR}/network_stats.sh"
 
 # TASK-NETWORK-002
-_run "TASK-NETWORK-002 object/credential carving" stretch "${SCRIPT_DIR}/network_extract.sh"
+_run "TASK-NETWORK-002 object/credential carving" must "${SCRIPT_DIR}/network_extract.sh"
 
 # TASK-NETWORK-003
 _run "TASK-NETWORK-003 zeek structured logs" stretch "${SCRIPT_DIR}/network_zeek.sh"

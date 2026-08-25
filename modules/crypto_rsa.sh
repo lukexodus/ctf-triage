@@ -22,7 +22,11 @@ if [[ ! -f "$CHALLENGE" ]]; then
 fi
 
 log_info "crypto_rsa.sh: Attempting RSA parameter extraction..."
-eval "$(python3 "${SCRIPT_DIR}/../lib/rsa_extract.py" "$CHALLENGE")"
+while IFS= read -r _rsa_line; do
+    if [[ "$_rsa_line" =~ ^RSA_([NECPQD])=\'([0-9]+)\'$ ]]; then
+        declare "RSA_${BASH_REMATCH[1]}=${BASH_REMATCH[2]}"
+    fi
+done < <(python3 "${SCRIPT_DIR}/../lib/rsa_extract.py" "$CHALLENGE" 2>/dev/null)
 
 if [[ -z "${RSA_N:-}" || -z "${RSA_E:-}" ]]; then
     log_info "crypto_rsa.sh: No RSA N and E parameters found. Skipping (exit 2)."

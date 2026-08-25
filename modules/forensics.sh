@@ -82,9 +82,9 @@ JOBS2=$(mktemp)
 trap 'rm -f "$JOBS" "$JOBS2"' EXIT
 
 if [[ "$CARVE" -eq 1 ]]; then
-    mkdir -p "${LOOT_DIR}/foremost" "${LOOT_DIR}/scalpel"
+    mkdir -p "${LOOT_DIR}/scalpel"
     cat <<EOF2 >> "$JOBS2"
-300	should	${LOOT_DIR}/foremost.out	foremost -i "$(printf '%q' "$CHALLENGE")" -o "$(printf '%q' "${LOOT_DIR}/foremost")" -T
+300	should	${LOOT_DIR}/foremost.out	foremost -i "$(printf '%q' "$CHALLENGE")" -o "$(printf '%q' "${LOOT_DIR}/foremost")"
 300	should	${LOOT_DIR}/scalpel.out	scalpel "$(printf '%q' "$CHALLENGE")" -o "$(printf '%q' "${LOOT_DIR}/scalpel")"
 EOF2
 fi

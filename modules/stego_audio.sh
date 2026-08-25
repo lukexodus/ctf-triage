@@ -52,7 +52,7 @@ trap 'rm -f "$JOBS"' EXIT
 log_info "stego_audio.sh: Detected Audio format. Queueing spectrogram rendering."
 
 cat <<EOF > "$JOBS"
-120	must	/dev/null	sox "$(printf '%q' "$CHALLENGE")" -n spectrogram -X 500 -y 1024 -z 120 -w kaiser -o "${LOOT_DIR}/spectrogram.png" || echo "sox spectrogram failed"
+120	must	${LOOT_DIR}/spectrogram_sox.out	sox "$(printf '%q' "$CHALLENGE")" -n spectrogram -X 500 -y 1024 -z 120 -w kaiser -o "${LOOT_DIR}/spectrogram.png" || echo "sox spectrogram failed"
 EOF
 
 if [[ $IS_WAV -eq 1 ]]; then

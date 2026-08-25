@@ -43,6 +43,9 @@ if [[ $IS_PNG_BMP -eq 1 ]]; then
     trap 'rm -f "$JOBS1" "$JOBS2"' EXIT
 
     log_info "stego.sh: Detected PNG/BMP format. Queueing zsteg."
+if ! command -v zsteg &>/dev/null; then
+    log_warn "stego.sh: zsteg not found in PATH. Skipping zsteg pass."
+else
 # Pass 1: zsteg (fast, battle-tested)
 cat <<EOF > "$JOBS1"
 300	must	${LOOT_DIR}/zsteg.out	zsteg --all "$(printf '%q' "$CHALLENGE")"
@@ -51,6 +54,7 @@ EOF
 log_info "stego.sh: dispatching pass 1 (zsteg) to runner.sh"
 EXIT_CODE=0
 bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS1" || EXIT_CODE=$?
+fi
 
 # Pass 2: Python supplement (stego_lsb.py)
 # Runs conditionally. If zsteg found the exact flag prefix, we can skip it.
