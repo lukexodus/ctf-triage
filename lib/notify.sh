@@ -48,6 +48,6 @@ if [[ -n "${WEBHOOK_URL:-}" ]]; then
         PAYLOAD=$(jq -n --arg content "**CTF Triage [${EVENT_TYPE}]**: ${MESSAGE}" '{"content": $content}')
         
         # Send POST request quietly in the background
-        curl -sS -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$WEBHOOK_URL" >/dev/null || true
+        curl -sS --max-time 5 --connect-timeout 3 -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$WEBHOOK_URL" >/dev/null || true
     fi
 fi

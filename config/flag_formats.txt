@@ -2,7 +2,7 @@
 # One regex per line. [Inference] Placeholder using the common name{...} CTF convention.
 # Swap for the real hack4gov format at competition start.
 #
-# prefix: hack4gov{
+# prefix: H4G{
 # ^ Plain literal string, NOT a regex. Used as the default value for $3
 #   (flag_prefix) by ctf.sh's _default_flag_prefix() when no explicit
 #   third argument is given — see CONTRACT.md §2 and modules/web_hidden.sh's
@@ -11,6 +11,9 @@
 #   '#'-prefixed lines) ignores it automatically — it is never treated as
 #   a match pattern. If the prefix value above no longer matches the first
 #   regex line below, update both together.
-hack4gov\{[A-Za-z0-9_\-]{4,}\}
-flag\{[A-Za-z0-9_\-]{4,}\}
-ctf\{[A-Za-z0-9_\-]{4,}\}
+H4G\{[^}]+\}
+H4G\{[A-Za-z0-9_\-]{4,}\}
+# flag\{[A-Za-z0-9_\-]{4,}\}
+# ctf\{[A-Za-z0-9_\-]{4,}\}
+
+# CTF\{[^}]+\}

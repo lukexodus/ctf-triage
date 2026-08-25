@@ -19,6 +19,13 @@
 
 set -euo pipefail
 
+# Auto-activate local .venv if present
+_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -d "${_PROJECT_ROOT}/.venv/bin" && ":$PATH:" != *":${_PROJECT_ROOT}/.venv/bin:"* ]]; then
+    export PATH="${_PROJECT_ROOT}/.venv/bin:$PATH"
+    export VIRTUAL_ENV="${_PROJECT_ROOT}/.venv"
+fi
+
 # ─── Argument parsing ────────────────────────────────────────────────────────
 
 INSTALL=false
@@ -79,7 +86,7 @@ declare -a MANIFEST=(
     "S|bin|scalpel|scalpel|pacman"
     "S|bin|bulk_extractor|bulk_extractor|pacman"
     "S|bin|pdfid|python-pdfid|pacman"
-    "S|bin|pdf-parser|python-pdfminer|pacman"
+    "S|bin|pdf-parser|python-pdftools|pacman"
     "S|bin|peepdf|peepdf|pacman"
     "S|bin|olevba|python-oletools|pacman"
     "S|bin|oleid|python-oletools|pacman"
@@ -142,6 +149,13 @@ declare -a MANIFEST=(
 
     "# Phase 11: Misc"
     "X|bin|zbarimg|zbar|pacman"
+
+    "# Core dependencies (used by lib/)"
+    "M|bin|parallel|parallel|pacman"
+    "M|bin|rg|ripgrep|pacman"
+    "M|bin|unzip|unzip|pacman"
+    "S|bin|7z|p7zip|pacman"
+    "S|bin|unrar|unrar|pacman"
 )
 
 # ─── State tracking ──────────────────────────────────────────────────────────
