@@ -49,8 +49,9 @@ set -e
 
 if [[ $ZEEK_EXIT -eq 0 ]]; then
     log_success "network_zeek.sh: Zeek parsing complete. Logs outputted to: ${ZEEK_DIR}/"
+    exit 0
 else
-    log_warn "network_zeek.sh: Zeek exited with non-zero status ($ZEEK_EXIT). Some logs may be missing or corrupted."
+    log_error "network_zeek.sh: Zeek exited with non-zero status ($ZEEK_EXIT). Some logs may be missing or corrupted."
+    exit 1
 fi
 
-exit 0

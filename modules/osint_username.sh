@@ -32,27 +32,35 @@ else
     if [[ -f "$CHALLENGE_ABS" ]]; then
         # Try to parse labels like "username: admin" or "user: admin"
         set +e
-        EXTRACTED=$(grep -iE '\b(username|user|nick|handle|profile):\s*[a-zA-Z0-9_-]+' "$CHALLENGE_ABS" | awk -F: '{print $2}' | tr -d '[:space:]')
+        # use -a to force text processing in case of binary files containing text
+        EXTRACTED=$(grep -a -iE '\b(username|user|nick|handle|profile):\s*[a-zA-Z0-9_-]+' "$CHALLENGE_ABS" | awk -F: '{print $2}' | tr -d '[:space:]')
         set -e
         if [[ -n "$EXTRACTED" ]]; then
             for u in $EXTRACTED; do
                 USERNAMES+=("$u")
             done
         else
-            # Fallback: look for generic word tokens that look like usernames
-            # (e.g. alphanumeric words of length 3-20)
-            set +e
-            FALLBACKS=$(grep -oE '\b[a-zA-Z0-9_-]{3,20}\b' "$CHALLENGE_ABS" | sort -u)
-            set -e
-            for u in $FALLBACKS; do
-                # Ignore common words
-                if [[ "$u" =~ ^(the|and|for|file|flag|loot|test|user|username|target|host|port|challenge|path|hint)$ ]]; then
-                    continue
-                fi
-                USERNAMES+=("$u")
-            done
+            # Fallback: look for generic word tokens that look like usernames, but ONLY if it's a text file
+            if file -b --mime-type "$CHALLENGE_ABS" | grep -q '^text/'; then
+                set +e
+                FALLBACKS=$(grep -oE '\b[a-zA-Z0-9_-]{3,20}\b' "$CHALLENGE_ABS" | sort -u)
+                set -e
+                for u in $FALLBACKS; do
+                    # Ignore common words
+                    if [[ "$u" =~ ^(the|and|for|file|flag|loot|test|user|username|target|host|port|challenge|path|hint)$ ]]; then
+                        continue
+                    fi
+                    USERNAMES+=("$u")
+                done
+            fi
         fi
     fi
+fi
+
+# Limit to a maximum of 5 usernames to prevent extremely long execution times
+if [[ ${#USERNAMES[@]} -gt 5 ]]; then
+    log_warn "osint_username.sh: Found ${#USERNAMES[@]} usernames. Limiting to 5 to prevent indefinite execution."
+    USERNAMES=("${USERNAMES[@]:0:5}")
 fi
 
 if [[ ${#USERNAMES[@]} -eq 0 ]]; then
