@@ -41,6 +41,7 @@ POLL_INTERVAL=2
 MAX_FILE_SIZE=2097152    # 2 MB — skip larger files in the decode pass
 ONCE=0
 INCLUDE_EXISTING=0
+FLAG_PREFIX=""
 
 # ── Option parsing ────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
@@ -51,6 +52,7 @@ while [[ $# -gt 0 ]]; do
                      FLAG_FORMATS_FILE="${PROJECT_ROOT}/config/flag_formats.txt"
                      shift 2 ;;
         --interval)  POLL_INTERVAL="$2"; shift 2 ;;
+        --flag-prefix) FLAG_PREFIX="$2"; shift 2 ;;
         --once)      ONCE=1; INCLUDE_EXISTING=1; shift ;;
         --existing)  INCLUDE_EXISTING=1; shift ;;
         -*)  printf 'flaghunt.sh: unknown option: %s\n' "$1" >&2; exit 1 ;;
@@ -171,8 +173,14 @@ check_file() {
     # decode_chain.py exits 0 if it applied at least one layer of decoding;
     # exits 1 if the input was already plaintext / no encoding detected.
     local dc_stderr; dc_stderr=$(mktemp)
-    local decoded_content decode_chain_applied=0
-    if decoded_content=$(python3 "$DECODE_CHAIN" --extract -- "$file" 2>"$dc_stderr"); then
+    local dc_stdout; dc_stdout=$(mktemp)
+    local decode_chain_applied=0
+
+    local dc_args=(--extract)
+    [[ -n "$FLAG_PREFIX" ]] && dc_args+=(--flag-prefix "$FLAG_PREFIX")
+    dc_args+=(-- "$file")
+
+    if python3 "$DECODE_CHAIN" "${dc_args[@]}" >"$dc_stdout" 2>"$dc_stderr"; then
         decode_chain_applied=1
     fi
 
@@ -181,15 +189,17 @@ check_file() {
                   | sed 's/^decode_chain: //' || true)
     rm -f "$dc_stderr"
 
-    if [[ "$decode_chain_applied" -eq 1 && -n "$decoded_content" ]]; then
+    # Use the temp file directly for rg matching to avoid NUL truncation
+    # in bash variables (B2 fix)
+    if [[ "$decode_chain_applied" -eq 1 && -s "$dc_stdout" ]]; then
         local decoded_matches
-        if decoded_matches=$(printf '%s' "$decoded_content" \
-            | rg --no-heading --color=never -f "$RG_PATTERNS" - 2>/dev/null); then
+        if decoded_matches=$(rg --no-heading --color=never -f "$RG_PATTERNS" -- "$dc_stdout" 2>/dev/null); then
             while IFS= read -r m; do
                 [[ -n "$m" ]] && log_match "$file" "$m" "decoded:${chain_label:-?}"
             done <<< "$decoded_matches"
         fi
     fi
+    rm -f "$dc_stdout"
 }
 
 # ── Sentinel: tracks the end-of-last-cycle time for find -newer ──────────

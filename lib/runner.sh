@@ -197,12 +197,12 @@ _parse_jobs() {
             printf 'ec=0\n'
             if [[ "$timeout" -gt 0 ]]; then
                 # --kill-after=5: SIGTERM at N seconds, SIGKILL 5 seconds later
-                printf 'timeout --kill-after=5 %d bash -c "$CMD" > "$OUTFILE" 2>&1 || ec=$?\n' \
+                printf 'timeout --kill-after=5 %d bash -c "eval \\"\$CMD\\"" > "$OUTFILE" 2>&1 || ec=$?\n' \
                     "$timeout"
                 printf '[ "$ec" -eq 124 ] && printf "[runner] TIMED OUT after %ds (SIGTERM→SIGKILL)\\n" >> "$OUTFILE" || true\n' \
                     "$timeout"
             else
-                printf 'bash -c "$CMD" > "$OUTFILE" 2>&1 || ec=$?\n'
+                printf 'eval "$CMD" > "$OUTFILE" 2>&1 || ec=$?\n'
             fi
             # ── Write / delete sentinel based on exit code ─────────────────
             # Only exit 0 earns a sentinel.  Failure or timeout deletes any

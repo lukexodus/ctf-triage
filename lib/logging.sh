@@ -21,6 +21,13 @@
 [[ -n "${_LOGGING_SH_LOADED:-}" ]] && return 0
 _LOGGING_SH_LOADED=1
 
+# Auto-activate local .venv if present
+_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -d "${_PROJECT_ROOT}/.venv/bin" && ":$PATH:" != *":${_PROJECT_ROOT}/.venv/bin:"* ]]; then
+    export PATH="${_PROJECT_ROOT}/.venv/bin:$PATH"
+    export VIRTUAL_ENV="${_PROJECT_ROOT}/.venv"
+fi
+
 # ── Internal state ────────────────────────────────────────────────────────
 _LOG_FILE=""        # set by log_session_start
 _TOOL_START_TS=""   # set by log_tool_start, consumed by log_tool_end
@@ -43,7 +50,7 @@ _ts() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
 _log_write() {
     local level="$1" colour="$2" msg="$3"
     local ts; ts=$(_ts)
-    local caller_source="${BASH_SOURCE[2]:-ctf.sh}"
+    local caller_source="${BASH_SOURCE[1]:-ctf.sh}"
     local source_tag="${LOG_SOURCE:-$(basename "${caller_source}" .sh)}"
 
     # Formatted line for file (no ANSI)
@@ -85,14 +92,14 @@ log_success() { _log_write "SUCCESS" "$_GRN" "$*"; }
 
 log_tool_start() {
     local tool="$1"; shift
-    _TOOL_START_TS=$(date +%s%N 2>/dev/null || date +%s)
+    _TOOL_START_TS=$(date +%s)
     _log_write "INFO" "$_DIM" "→ ${tool}  args: $*"
 }
 
 log_tool_end() {
     local tool="$1" exit_code="$2"
-    local now; now=$(date +%s%N 2>/dev/null || date +%s)
-    local elapsed_ms=$(( (now - _TOOL_START_TS) / 1000000 ))
+    local now; now=$(date +%s)
+    local elapsed_ms=$(( (now - _TOOL_START_TS) * 1000 ))
     local status_col="$_GRN"
     local status_label="ok"
     case "$exit_code" in

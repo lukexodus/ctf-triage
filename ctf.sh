@@ -305,6 +305,21 @@ case $id_exit in
 esac
 printf '\nidentify_exit : %d\n' "$id_exit" >> "${LOOT_DIR}/manifest.txt"
 
+# ── Background flag watcher — TASK-CORE-005 ──────────────────────────────
+# Launches flaghunt.sh to monitor the loot directory for flag matches in
+# real-time as modules produce output.  Killed on exit.
+FLAGHUNT_SCRIPT="${SCRIPT_DIR}/lib/flaghunt.sh"
+FLAGHUNT_PID=""
+if [[ -x "$FLAGHUNT_SCRIPT" ]]; then
+    bash "$FLAGHUNT_SCRIPT" --loot "$LOOT_DIR" --root "$SCRIPT_DIR" --flag-prefix "$FLAG_PREFIX" --existing &
+    FLAGHUNT_PID=$!
+    log_info "flaghunt.sh started in background (pid=${FLAGHUNT_PID})"
+    # Ensure cleanup on exit — kill flaghunt and wait to avoid zombie
+    trap 'if [[ -n "${FLAGHUNT_PID:-}" ]]; then kill "$FLAGHUNT_PID" 2>/dev/null; wait "$FLAGHUNT_PID" 2>/dev/null; fi' EXIT INT TERM
+else
+    log_warn "flaghunt.sh not found or not executable — background flag watcher disabled"
+fi
+
 # ── Category dispatch loop ────────────────────────────────────────────────
 # Acceptance criterion: "category can be overridden mid-run without restarting"
 # Implemented as: after each dispatch the picker reappears automatically.
