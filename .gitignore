@@ -8,3 +8,11 @@ lib/__pycache__
 >*
 
 *.png
+.venv/
+*.gz
+
+h4g/
+
+__pycache__
+
+bootstrap-report.txt
