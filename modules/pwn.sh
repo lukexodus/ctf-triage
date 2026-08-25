@@ -45,6 +45,7 @@ _run "TASK-PWN-001 checksec+libc"    must    "${SCRIPT_DIR}/pwn_setup.sh"   || t
 _run "TASK-PWN-002 one_gadget"       should  "${SCRIPT_DIR}/pwn_gadgets.sh" || true
 _run "TASK-PWN-003 pwntools scaffold" stretch "${SCRIPT_DIR}/pwn_scaffold.sh" || true
 _run "TASK-PWN-004 angr symbex"      should  "${SCRIPT_DIR}/pwn_symbex.sh"  || true
+_run "TASK-PWN-005 fmtstr heuristic" should  "${SCRIPT_DIR}/pwn_fmtstr.sh" || true
 
 log_info "pwn.sh: done — exit ${batch_exit}"
 exit "$batch_exit"

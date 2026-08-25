@@ -136,10 +136,22 @@ elif [[ "$XOR_EXIT" -ne 2 ]]; then
     log_warn "crypto.sh: XOR analysis failed (exit $XOR_EXIT)"
 fi
 
-if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 || $ORACLE_EXIT -eq 1 || $HASH_EXIT -eq 1 || $RSA_EXIT -eq 1 || $XOR_EXIT -eq 1 ]]; then
+# ── TASK-CRYPTO-008: Hash-Length Extension ──────────────────────────────
+log_info "crypto.sh: Trying hash-length-extension (TASK-CRYPTO-008) if applicable"
+HASHEXT_EXIT=0
+bash "${SCRIPT_DIR}/crypto_hashext.sh" "$CHALLENGE" "$LOOT_DIR" "$FLAG_PREFIX" || HASHEXT_EXIT=$?
+
+if [[ "$HASHEXT_EXIT" -eq 0 ]]; then
+    log_success "crypto.sh: Hash-length-extension analysis completed."
+elif [[ "$HASHEXT_EXIT" -ne 2 ]]; then
+    log_warn "crypto.sh: Hash-length-extension failed (exit $HASHEXT_EXIT)"
+fi
+
+if [[ $DECODE_EXIT -eq 1 || $CLASSICAL_EXIT -eq 1 || $ARCHIVE_EXIT -eq 1 || $ORACLE_EXIT -eq 1 || $HASH_EXIT -eq 1 || $RSA_EXIT -eq 1 || $XOR_EXIT -eq 1 || $HASHEXT_EXIT -eq 1 ]]; then
     exit 1
-elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 || $ORACLE_EXIT -eq 0 || $HASH_EXIT -eq 0 || $RSA_EXIT -eq 0 || $XOR_EXIT -eq 0 ]]; then
+elif [[ $DECODE_EXIT -eq 0 || $CLASSICAL_EXIT -eq 0 || $ARCHIVE_EXIT -eq 0 || $ORACLE_EXIT -eq 0 || $HASH_EXIT -eq 0 || $RSA_EXIT -eq 0 || $XOR_EXIT -eq 0 || $HASHEXT_EXIT -eq 0 ]]; then
     exit 0
 else
     exit 2
 fi
+
