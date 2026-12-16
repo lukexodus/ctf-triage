@@ -199,7 +199,8 @@ _version_for_bin() {
     local cmd="$1" v=""
     # Redirect stdin from /dev/null and cap at 5 s — tools like hash-identifier
     # block indefinitely waiting for stdin if called without a flag they recognise.
-    for flag in --version -version -V --Version; do
+    # Probe -V before -version to avoid getopt short-flag expansion (e.g., sshpass -version parses -e -> SIGSEGV).
+    for flag in --version -V -version --Version; do
         v=$( timeout 5 "$cmd" $flag </dev/null 2>&1 | head -n1 ) && break || v=""
     done
     printf '%s' "$v" | sed 's/\x1b\[[0-9;]*m//g' | tr -s ' ' | cut -c1-80
