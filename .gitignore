@@ -1,18 +1,22 @@
 .obsidian
-
+.DS_Store
+*.swp
 
 loot/
+h4g/
+challenges/
 *.log
+flags-found.log
 
-lib/__pycache__
+lib/__pycache__/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
 >*
 
 *.png
 .venv/
 *.gz
-
-h4g/
-
-__pycache__
 
 bootstrap-report.txt
