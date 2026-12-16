@@ -34,13 +34,17 @@ if command -v one_gadget &> /dev/null; then
     echo "Target: $LIBC_FILE" >> "$ONE_GADGET_OUT"
     echo "------------------------------------------------------" >> "$ONE_GADGET_OUT"
     
+    GADGET_TIMEOUT="${ONE_GADGET_TIMEOUT:-45}"
     set +e
-    one_gadget "$LIBC_FILE" >> "$ONE_GADGET_OUT" 2>&1
+    timeout --kill-after=5 "$GADGET_TIMEOUT" one_gadget "$LIBC_FILE" >> "$ONE_GADGET_OUT" 2>&1
     TOOL_EXIT=$?
     set -e
-    
+
     if [[ $TOOL_EXIT -eq 0 ]]; then
         log_success "pwn_gadgets.sh: one_gadget enumeration complete. Output: ${ONE_GADGET_OUT}"
+    elif [[ $TOOL_EXIT -eq 124 ]]; then
+        echo "[runner] TIMED OUT after ${GADGET_TIMEOUT}s" >> "$ONE_GADGET_OUT"
+        log_warn "pwn_gadgets.sh: one_gadget timed out after ${GADGET_TIMEOUT}s on ${LIBC_FILE}."
     else
         log_warn "pwn_gadgets.sh: one_gadget returned an error (exit $TOOL_EXIT). See output."
     fi

@@ -852,3 +852,205 @@ def test_kali_binwalk_v2_and_bootstrap_apt_compat(tmp_path: pathlib.Path) -> Non
     for expected in ("apt:tshark", "apt:libimage-exiftool-perl", "apt:p7zip-full", "apt:dnsutils", "apt:libnotify-bin"):
         assert expected in rep_txt, f"Missing Kali apt mapping {expected} in bootstrap report"
     assert "pacman:" not in rep_txt
+
+
+def _hid_pkt(mod: int, key: int) -> str:
+    return f"{mod:02x}00{key:02x}0000000000"
+
+
+def test_usb_hid_resolved_text_backspace_ctrl_capslock(tmp_path: pathlib.Path) -> None:
+    """usb_hid_parser.py resolves Shift, CapsLock, Backspace, and Ctrl+Backspace cleanly."""
+    # Type: "junk " -> Ctrl+Backspace -> CapsLock ON -> "h4g" ("H4G") -> CapsLock OFF ->
+    # Shift+[ ("{") -> "St" -> Ctrl+Backspace (must stop at '{'!) ->
+    # "hi" + "x" + Backspace + "d_ok" -> Shift+] ("}")
+    pkts = [
+        _hid_pkt(0, 13), _hid_pkt(0, 24), _hid_pkt(0, 17), _hid_pkt(0, 14),  # junk
+        _hid_pkt(0, 44),                                                      # space
+        _hid_pkt(0, 25), _hid_pkt(0, 4), _hid_pkt(0, 7),                      # bad
+        _hid_pkt(1, 42),                                                      # Ctrl+Backspace -> deletes "bad"
+        _hid_pkt(0, 42),                                                      # Backspace -> deletes trailing space
+        _hid_pkt(1, 42),                                                      # Ctrl+Backspace -> deletes "junk"
+        _hid_pkt(0, 57),                                                      # CapsLock ON
+        _hid_pkt(0, 11), _hid_pkt(0, 33), _hid_pkt(0, 10),                   # H4G
+        _hid_pkt(0, 57),                                                      # CapsLock OFF
+        _hid_pkt(2, 47),                                                      # Shift+[ -> {
+        _hid_pkt(2, 22), _hid_pkt(0, 23),                                     # St
+        _hid_pkt(1, 42),                                                      # Ctrl+Backspace -> deletes "St", keeps "{"
+        _hid_pkt(0, 11), _hid_pkt(0, 12), _hid_pkt(0, 27),                    # hix
+        _hid_pkt(0, 42),                                                      # Backspace -> hi
+        _hid_pkt(0, 7), _hid_pkt(2, 45),                                      # d_
+        _hid_pkt(0, 21), _hid_pkt(0, 8), _hid_pkt(0, 22), _hid_pkt(0, 18),    # reso
+        _hid_pkt(0, 15), _hid_pkt(0, 25), _hid_pkt(0, 8), _hid_pkt(0, 7),     # lved
+        _hid_pkt(2, 45), _hid_pkt(0, 18), _hid_pkt(0, 14),                    # _ok
+        _hid_pkt(2, 48),                                                      # Shift+] -> }
+    ]
+    # Add zero-release frames between keystrokes so repeated keys/modifiers release
+    stream = "\n".join(line for p in pkts for line in (p, "0000000000000000")) + "\n"
+    res = subprocess.run(
+        ["python3", str(REPO / "lib/usb_hid_parser.py")],
+        input=stream,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "H4G{hid_resolved_ok}" in res.stdout
+
+
+def test_decode_chain_binary_decimal_octal_escaped_hex(tmp_path: pathlib.Path) -> None:
+    """decode_chain.py decodes binary ASCII, decimal ASCII, octal ASCII, and escaped hex."""
+    flag = "H4G{dec0de_all}"
+    b_vals = flag.encode("ascii")
+
+    samples = [
+        " ".join(f"{b:08b}" for b in b_vals),
+        " ".join(str(b) for b in b_vals),
+        " ".join(f"{b:03o}" for b in b_vals),
+        "".join(f"\\{b:03o}" for b in b_vals),
+        "".join(f"\\x{b:02x}" for b in b_vals),
+        "".join(f"\\{b:02x}" for b in b_vals),
+    ]
+    for idx, payload in enumerate(samples):
+        f = tmp_path / f"sample_{idx}.txt"
+        f.write_text(payload, encoding="utf-8")
+        res = subprocess.run(
+            ["python3", str(REPO / "lib/decode_chain.py"), str(f)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert res.returncode == 0, f"Sample {idx} failed ({payload}): {res.stderr}"
+        assert flag in res.stdout, f"Sample {idx} decoded to {res.stdout!r}, expected {flag}"
+
+
+def test_misc_esoteric_brainfuck_and_extracted_qr(tmp_path: pathlib.Path) -> None:
+    """misc_esoteric.sh decodes Brainfuck in extracted members, caps infinite loops, and scans extracted QR images."""
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    ext = loot / "extracted"
+    fake_bin = tmp_path / "fake_bin"
+    cwd.mkdir()
+    ext.mkdir(parents=True)
+    fake_bin.mkdir()
+
+    # Valid Brainfuck program printing "H4G{bf_ok}"
+    bf_prog = "".join("+" * ord(c) + ".>" for c in "H4G{bf_ok}")
+    (ext / "secret_bf.txt").write_text(bf_prog + "\n", encoding="utf-8")
+    # Infinite loop Brainfuck inside another file -> must terminate cleanly within step cap
+    (ext / "loop_bf.txt").write_text("+++++++++++++++++++++[+].", encoding="utf-8")
+
+    # Extracted PNG scanned by mocked zbarimg
+    img = ext / "qr_extracted.png"
+    Image.new("RGB", (24, 24), color="white").save(img)
+    zbar = fake_bin / "zbarimg"
+    zbar.write_text("#!/bin/sh\necho 'QR-Code:H4G{qr_extracted_ok}'\n", encoding="utf-8")
+    zbar.chmod(0o755)
+
+    archive_dummy = tmp_path / "dummy.txt"
+    archive_dummy.write_text("wrapper file", encoding="utf-8")
+
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}:{env['PATH']}"
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/misc_esoteric.sh"), str(archive_dummy), str(loot)],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    eso = (loot / "esolang_check.out").read_text(encoding="utf-8")
+    assert "H4G{bf_ok}" in eso
+    assert "QR-Code:H4G{qr_extracted_ok}" in (loot / "zbarimg.out").read_text(encoding="utf-8")
+    assert list(cwd.iterdir()) == []
+
+
+def test_bundle_extract_mega_zip_and_network_carve_dedup(tmp_path: pathlib.Path) -> None:
+    """bundle_extract caps deep identify on mega-ZIPs and network_extract deduplicates + length-caps carved objects."""
+    cwd = tmp_path / "cwd"
+    loot_zip = tmp_path / "loot_zip"
+    loot_net = tmp_path / "loot_net"
+    cwd.mkdir()
+
+    mega_zip = tmp_path / "mega.zip"
+    with zipfile.ZipFile(mega_zip, "w") as zf:
+        for i in range(60):
+            body = "H4G{mega_zip_member_55}\n" if i == 55 else f"decoy_{i}\n"
+            zf.writestr(f"dir_{i:03d}/file_{i:03d}.txt", body)
+
+    res = subprocess.run(
+        ["bash", str(REPO / "lib/bundle_extract.sh"), str(mega_zip), str(loot_zip), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert (loot_zip / "extracted/depth1/dir_055/file_055.txt").is_file()
+    manifest = (loot_zip / "bundle_manifest.out").read_text(encoding="utf-8")
+    assert "deep identify cap" in manifest
+    assert len(list((loot_zip / "members").iterdir())) <= 10
+
+    # Synthetic HTTP PCAP with duplicate objects + >200-char URI filename
+    def _cksum(data: bytes) -> int:
+        if len(data) % 2:
+            data += b"\x00"
+        s = sum(struct.unpack(f"!{len(data)//2}H", data))
+        while s >> 16:
+            s = (s & 0xFFFF) + (s >> 16)
+        return (~s) & 0xFFFF
+
+    def _ipv4_tcp_packet(s_ip: str, d_ip: str, sport: int, dport: int, seq: int, ack: int, flags: int, payload: bytes) -> bytes:
+        eth = b"\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\x08\x00"
+        sb = bytes(int(x) for x in s_ip.split("."))
+        db = bytes(int(x) for x in d_ip.split("."))
+        tcp_no = struct.pack("!HHIIBBHHH", sport, dport, seq, ack, 0x50, flags, 65535, 0, 0) + payload
+        pseudo = struct.pack("!4s4sBBH", sb, db, 0, 6, len(tcp_no))
+        tck = _cksum(pseudo + tcp_no)
+        tcp = struct.pack("!HHIIBBHHH", sport, dport, seq, ack, 0x50, flags, 65535, tck, 0) + payload
+        ip_no = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp), 1, 0, 64, 6, 0, sb, db)
+        ick = _cksum(ip_no)
+        ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp), 1, 0, 64, 6, ick, sb, db)
+        return eth + ip + tcp
+
+    pcap = tmp_path / "http_dups.pcap"
+    pkts = []
+    long_uri = "a" * 210 + ".txt"
+    for port, uri, body in [
+        (41001, "/dup1.txt", b"SAME_DUP_BODY_12345"),
+        (41002, "/dup2.txt", b"SAME_DUP_BODY_12345"),
+        (41003, f"/{long_uri}", b"H4G{long_carved_ok}"),
+    ]:
+        syn = _ipv4_tcp_packet("10.0.0.1", "10.0.0.2", port, 80, 1000, 0, 0x02, b"")
+        sa = _ipv4_tcp_packet("10.0.0.2", "10.0.0.1", 80, port, 2000, 1001, 0x12, b"")
+        req = f"GET {uri} HTTP/1.1\r\nHost: test\r\n\r\n".encode()
+        resp = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body
+        p_req = _ipv4_tcp_packet("10.0.0.1", "10.0.0.2", port, 80, 1001, 2001, 0x18, req)
+        p_resp = _ipv4_tcp_packet("10.0.0.2", "10.0.0.1", 80, port, 2001, 1001 + len(req), 0x18, resp)
+        fin = _ipv4_tcp_packet("10.0.0.2", "10.0.0.1", 80, port, 2001 + len(resp), 1001 + len(req), 0x11, b"")
+        pkts.extend([syn, sa, p_req, p_resp, fin])
+
+    hdr = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+    chunks = [hdr]
+    for idx, pkt in enumerate(pkts):
+        chunks.append(struct.pack("<IIII", 1700000000 + idx, 0, len(pkt), len(pkt)) + pkt)
+    pcap.write_bytes(b"".join(chunks))
+
+    r_net = subprocess.run(
+        ["bash", str(REPO / "modules/network_extract.sh"), str(pcap), str(loot_net), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert r_net.returncode == 0, r_net.stderr
+    assert "File name too long" not in r_net.stderr
+    summary = (loot_net / "extracted/carved_objects_summary.out").read_text(encoding="utf-8")
+    assert "Total unique objects: 2" in summary
+    assert list(cwd.iterdir()) == []

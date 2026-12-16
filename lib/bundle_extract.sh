@@ -49,7 +49,7 @@ mkdir -p "$EXTRACT_BASE"
 
 _is_archive() {
     local path="$1"
-    local mime
+    local mime desc
     mime=$(file -b --mime-type "$path" 2>/dev/null || true)
     case "$mime" in
         application/zip|\
@@ -61,12 +61,16 @@ _is_archive() {
         application/x-xz|\
         application/x-lzma|\
         application/x-7z-compressed|\
+        application/x-ms-wim|\
         application/x-rar|\
         application/x-rar-compressed|\
         application/vnd.rar)
             return 0 ;;
         application/octet-stream)
-            # MIME too generic — fall through to extension check
+            desc=$(file -b "$path" 2>/dev/null || true)
+            if [[ "$desc" == *"Windows imaging (WIM)"* ]]; then
+                return 0
+            fi
             ;;
         *)
             return 1 ;;
@@ -74,7 +78,7 @@ _is_archive() {
     # Extension fallback for octet-stream
     case "${path,,}" in
         *.zip|*.tar|*.tar.gz|*.tgz|*.tar.bz2|*.tbz2|*.tar.xz|*.txz|\
-        *.tar.zst|*.tzst|*.7z|*.rar)
+        *.tar.zst|*.tzst|*.7z|*.rar|*.wim)
             return 0 ;;
     esac
     return 1
@@ -172,7 +176,7 @@ _extract() {
                 log_warn "bundle_extract.sh: unrar/7z not found; cannot extract $src"
                 return 1
             fi ;;
-        application/x-7z-compressed)
+        application/x-7z-compressed|application/x-ms-wim)
             if command -v 7z &>/dev/null; then
                 7z x -p"" "$src" -o"$dest" -y </dev/null &>/dev/null || rc=$?
                 return "$rc"
@@ -183,6 +187,15 @@ _extract() {
         application/x-tar|application/gzip|application/x-gzip|\
         application/x-bzip2|application/x-xz|application/x-lzma|\
         application/octet-stream)
+            if [[ "${src,,}" == *.wim ]] || file -b "$src" 2>/dev/null | grep -q "Windows imaging (WIM)"; then
+                if command -v 7z &>/dev/null; then
+                    7z x -p"" "$src" -o"$dest" -y </dev/null &>/dev/null || rc=$?
+                    return "$rc"
+                else
+                    log_warn "bundle_extract.sh: 7z not found; cannot extract WIM $src"
+                    return 1
+                fi
+            fi
             # tar handles .tar, .tar.gz, .tar.bz2, .tar.xz auto-detected via -a / file
             if command -v tar &>/dev/null; then
                 tar -xf "$src" -C "$dest" </dev/null 2>/dev/null || rc=$?
@@ -205,20 +218,47 @@ _extract() {
 
 # ── 3. Identify-and-report helper ─────────────────────────────────────────
 # Runs identify.sh on a single file, appends a headed section to the manifest.
+MAX_DEEP_IDENTIFY="${MAX_DEEP_IDENTIFY:-10}"
+DEEP_IDENTIFIED=0
+
+_safe_loot_token() {
+    local rel="$1"
+    local clean="${rel//\//__}"
+    if [[ ${#clean} -gt 100 ]]; then
+        local h
+        h=$(printf '%s' "$rel" | sha256sum | awk '{print substr($1,1,10)}')
+        printf '%s_%s' "${clean:0:80}" "$h"
+    else
+        printf '%s' "$clean"
+    fi
+}
+
 _identify_member() {
     local member="$1"
     local member_loot="$2"
     local depth_label="$3"
+    local fsz fdesc
 
-    mkdir -p "$member_loot"
+    fsz=$(stat -c%s "$member" 2>/dev/null || stat -f%z "$member" 2>/dev/null || echo '?')
+    fdesc=$(file -b "$member" 2>/dev/null || echo '?')
+
     {
         printf '\n%s\n' "$(printf '─%.0s' {1..60})"
         printf 'member    : %s\n' "$member"
         printf 'depth     : %s\n' "$depth_label"
-        printf 'size      : %s bytes\n' "$(stat -c%s "$member" 2>/dev/null || stat -f%z "$member" 2>/dev/null || echo '?')"
-        printf 'file_type : %s\n' "$(file -b "$member" 2>/dev/null || echo '?')"
-        printf '\n'
+        printf 'size      : %s bytes\n' "$fsz"
+        printf 'file_type : %s\n' "$fdesc"
     } >> "$MANIFEST"
+
+    if [[ "$depth_label" != "0 (top-level archive)" && "$DEEP_IDENTIFIED" -ge "$MAX_DEEP_IDENTIFY" ]]; then
+        printf '[summary only — deep identify cap (%d) reached; raw file in extracted/ for flaghunt]\n' "$MAX_DEEP_IDENTIFY" >> "$MANIFEST"
+        return 0
+    fi
+
+    [[ "$depth_label" != "0 (top-level archive)" ]] && DEEP_IDENTIFIED=$((DEEP_IDENTIFIED + 1))
+
+    mkdir -p "$member_loot"
+    printf '\n' >> "$MANIFEST"
 
     if [[ -x "$IDENTIFY" ]]; then
         # Run identify.sh and append its generated identify.out into the manifest
@@ -267,18 +307,88 @@ if ! _extract "$ARCHIVE" "$DEPTH1_DIR"; then
     exit 1
 fi
 
-# Enumerate depth-1 members
+# Enumerate depth-1 members in one Python pass (avoids thousands of stat/file forks on mega-archives)
 printf '\n=== DEPTH-1 MEMBERS ===\n' >> "$MANIFEST"
 
 depth1_count=0
 depth2_count=0
+D1_HANDLE_LIST=$(mktemp)
+D1_COUNT_FILE=$(mktemp)
+
+python3 - "$DEPTH1_DIR" "$MANIFEST" "$MAX_DEEP_IDENTIFY" "$D1_HANDLE_LIST" "$D1_COUNT_FILE" <<'PYEOF'
+import os, pathlib, sys
+
+depth1_dir, manifest_path, max_deep_s, out_list_path, count_path = sys.argv[1:6]
+max_deep = int(max_deep_s)
+
+all_files: list[str] = []
+for root, dirs, files in os.walk(depth1_dir):
+    dirs.sort()
+    for name in sorted(files):
+        fp = os.path.join(root, name)
+        if os.path.isfile(fp):
+            all_files.append(fp)
+
+def _looks_like_archive(fp: str) -> bool:
+    low = fp.lower()
+    if low.endswith((
+        ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2",
+        ".tar.xz", ".txz", ".tar.zst", ".tzst", ".7z", ".rar", ".wim",
+    )):
+        return True
+    try:
+        with open(fp, "rb") as fh:
+            hdr = fh.read(270)
+    except OSError:
+        return False
+    if hdr.startswith((
+        b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"Rar!",
+        b"7z\xbc\xaf\x27\x1c", b"BZh", b"\xfd7zXZ\x00", b"MSWIM\x00\x00\x00",
+    )):
+        return True
+    if len(hdr) >= 262 and hdr[257:262] == b"ustar":
+        return True
+    return False
+
+to_handle: list[str] = []
+capped_rows: list[tuple[str, int]] = []
+
+for idx, fp in enumerate(all_files):
+    is_arch = _looks_like_archive(fp)
+    if idx < max_deep or is_arch:
+        to_handle.append(fp)
+    else:
+        try:
+            sz = os.path.getsize(fp)
+        except OSError:
+            sz = 0
+        capped_rows.append((os.path.relpath(fp, depth1_dir), sz))
+
+pathlib.Path(count_path).write_text(str(len(all_files)), encoding="utf-8")
+with open(out_list_path, "wb") as lf:
+    if to_handle:
+        lf.write("\0".join(to_handle).encode("utf-8", errors="surrogateescape") + b"\0")
+
+if capped_rows:
+    with open(manifest_path, "a", encoding="utf-8") as mf:
+        mf.write(f"\n{'─' * 60}\n")
+        mf.write(
+            f"[summary only — deep identify cap ({max_deep}) reached; "
+            f"{len(capped_rows)} additional depth-1 file(s) kept in extracted/ for flaghunt]\n"
+        )
+        for rel, sz in capped_rows[:50]:
+            mf.write(f"  {sz:>8d}B  {rel}\n")
+        if len(capped_rows) > 50:
+            mf.write(f"  ... ({len(capped_rows) - 50} more files in extracted/)\n")
+PYEOF
+
+depth1_count=$(cat "$D1_COUNT_FILE" 2>/dev/null || echo 0)
 
 while IFS= read -r -d '' member; do
     [[ -f "$member" ]] || continue
-    depth1_count=$((depth1_count + 1))
 
     rel="${member#"${DEPTH1_DIR}/"}"
-    safe_rel="${rel//\//__}"
+    safe_rel="$(_safe_loot_token "$rel")"
     member_loot="${LOOT_DIR}/members/d1_${safe_rel}"
 
     _identify_member "$member" "$member_loot" "1"
@@ -295,8 +405,8 @@ while IFS= read -r -d '' member; do
                 depth2_count=$((depth2_count + 1))
 
                 d2rel="${d2member#"${DEPTH2_DIR}/"}"
-                d2safe="${d2rel//\//__}"
-                d2_loot="${LOOT_DIR}/members/d2_${safe_rel}__${d2safe}"
+                d2safe="$(_safe_loot_token "$d2rel")"
+                d2_loot="${LOOT_DIR}/members/d2_$(_safe_loot_token "${safe_rel}__${d2safe}")"
 
                 _identify_member "$d2member" "$d2_loot" "2 (nested in $rel)"
 
@@ -310,7 +420,8 @@ while IFS= read -r -d '' member; do
             printf '  [EXTRACTION FAILED] could not extract nested archive %s\n' "$rel" >> "$MANIFEST"
         fi
     fi
-done < <(find "$DEPTH1_DIR" -type f -print0 2>/dev/null | sort -z)
+done < "$D1_HANDLE_LIST"
+rm -f "$D1_HANDLE_LIST" "$D1_COUNT_FILE"
 
 # ── 5. Footer ─────────────────────────────────────────────────────────────
 {

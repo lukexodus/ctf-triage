@@ -40,6 +40,8 @@ NOTIFY="${SCRIPT_DIR}/notify.sh"
 POLL_INTERVAL=2
 MAX_FILE_SIZE=2097152    # 2 MB — direct rg scan ceiling
 MAX_DECODE_SIZE=262144   # 256 KB — skip huge hash/log dumps in Python decode_chain pass
+MAX_DECODE_FILES="${CTF_FLAGHUNT_MAX_DECODE:-40}"
+DECODE_SWEEP_BUDGET="${CTF_FLAGHUNT_BUDGET:-15}"
 ONCE=0
 INCLUDE_EXISTING=0
 FLAG_PREFIX=""
@@ -110,6 +112,10 @@ LEADS_LOG="${LOOT_DIR}/flag_leads.out"
 _NEXT_TMP=""
 _DC_STDERR=""
 _DC_STDOUT=""
+_SCAN_LIST=""
+_DC_TOP_LIST=""
+_DC_EXT_LIST=""
+_DC_MERGED_LIST=""
 
 # ── log_match: record a confirmed flag hit ────────────────────────────────
 log_match() {
@@ -152,77 +158,8 @@ log_lead() {
     printf '[%s]  reason=%s  file=%s  lead=%s\n' "$ts" "$reason" "$file" "$trimmed" >> "$LEADS_LOG"
 }
 
-# ── Extension skip list ───────────────────────────────────────────────────
-_skip_file() {
-    local f="$1"
-    # Never scan our own output files or runner bookkeeping
-    [[ "$f" == "$FLAGS_LOG"                 ]] && return 0
-    [[ "$f" == "${PROJECT_ROOT}/flaghunt.log" ]] && return 0
-    [[ "$f" == "$LEADS_LOG"                 ]] && return 0
-    case "$f" in
-        */.done/*|*/.runner_logs/*)                  return 0 ;;
-        */binwalk_entropy.json)                      return 0 ;;
-        */archive_hash.txt|*/container_hash.txt)     return 0 ;;
-        */bulk_extractor/report.xml)                 return 0 ;;
-        */session.log|*/runner_joblog.txt)           return 0 ;;
-        *.png|*.jpg|*.jpeg|*.gif|*.bmp)              return 0 ;;
-        *.mp3|*.mp4|*.wav|*.avi|*.ogg)               return 0 ;;
-        *.gz|*.zip|*.tar|*.7z|*.rar|*.xz)            return 0 ;;
-        *.pyc|*.o|*.so|*.dll|*.exe)                  return 0 ;;
-    esac
-    return 1
-}
-
-# ── check_file: rg pass → optional decode-chain pass ─────────────────────
-check_file() {
+_decode_one_file() {
     local file="$1"
-
-    [[ -f "$file" && -r "$file" ]] || return
-    _skip_file "$file"            && return
-
-    local size
-    size=$(stat -c%s "$file" 2>/dev/null || stat -f%z "$file" 2>/dev/null || echo 0)
-    [[ "$size" -gt "$MAX_FILE_SIZE" ]] && return
-
-    # ── Direct rg pass ────────────────────────────────────────────────
-    local raw_matches
-    if raw_matches=$(rg --no-heading --color=never -f "$RG_PATTERNS" -- "$file" 2>/dev/null); then
-        while IFS= read -r m; do
-            [[ -n "$m" ]] && log_match "$file" "$m" "direct"
-        done <<< "$raw_matches"
-        return   # direct hit → no need to run decode pass
-    fi
-
-    # ── Partial / split-flag lead check (non-alerting) ────────────────
-    if [[ -n "$FLAG_PREFIX" ]]; then
-        local partial_hits
-        if partial_hits=$(rg --no-heading --color=never -F -- "$FLAG_PREFIX" "$file" 2>/dev/null | head -n 5); then
-            while IFS= read -r p; do
-                [[ -n "$p" ]] && log_lead "$file" "$p" "partial-prefix"
-            done <<< "$partial_hits"
-        fi
-    fi
-    local frag_hits
-    if frag_hits=$(rg --no-heading --color=never -i -e 'flag\s*(fragment|part)' -- "$file" 2>/dev/null | head -n 5); then
-        while IFS= read -r fr; do
-            [[ -n "$fr" ]] && log_lead "$file" "$fr" "fragment-clue"
-        done <<< "$frag_hits"
-    fi
-
-    # ── Fast pre-filter before spawning Python decode_chain ───────────
-    [[ "$size" -gt "$MAX_DECODE_SIZE" ]] && return
-    # bulk_extractor creates ~50 header-only comment files with zero data lines
-    if [[ "$file" == */bulk_extractor/*.txt ]] && ! grep -q -m1 '^[^#[:space:]]' "$file" 2>/dev/null; then
-        return
-    fi
-    # Skip files with no token >= 8 non-whitespace characters
-    if ! rg -q '\S{8,}' -- "$file" 2>/dev/null; then
-        return
-    fi
-
-    # ── Decode-chain pass ─────────────────────────────────────────────
-    # decode_chain.py exits 0 if it applied at least one layer of decoding;
-    # exits 1 if the input was already plaintext / no encoding detected.
     _DC_STDERR=$(mktemp)
     _DC_STDOUT=$(mktemp)
     local decode_chain_applied=0
@@ -241,8 +178,7 @@ check_file() {
     rm -f "$_DC_STDERR"
     _DC_STDERR=""
 
-    # Use the temp file directly for rg matching to avoid NUL truncation
-    # in bash variables (B2 fix)
+    # Use the temp file directly for rg matching to avoid NUL truncation in bash variables
     if [[ "$decode_chain_applied" -eq 1 && -s "$_DC_STDOUT" ]]; then
         local decoded_matches
         if decoded_matches=$(rg --no-heading --color=never -f "$RG_PATTERNS" -- "$_DC_STDOUT" 2>/dev/null); then
@@ -255,10 +191,139 @@ check_file() {
     _DC_STDOUT=""
 }
 
+# ── _scan_since: single-pass Python file enumerator + batch rg + budgeted decode ──
+_scan_since() {
+    local sentinel="$1"
+    _SCAN_LIST=$(mktemp)
+    _DC_TOP_LIST=$(mktemp)
+    _DC_EXT_LIST=$(mktemp)
+    _DC_MERGED_LIST=$(mktemp)
+
+    "$PYTHON_BIN" - "$LOOT_DIR" "$sentinel" "$FLAGS_LOG" "${PROJECT_ROOT}/flaghunt.log" "$LEADS_LOG" \
+        "$MAX_FILE_SIZE" "$MAX_DECODE_SIZE" "$_SCAN_LIST" "$_DC_TOP_LIST" "$_DC_EXT_LIST" <<'PYEOF'
+import os, pathlib, sys
+
+(
+    loot_dir, sentinel, flags_log, fh_log, leads_log,
+    max_sz_s, max_dec_s, scan_out, top_out, ext_out,
+) = sys.argv[1:11]
+max_sz = int(max_sz_s)
+max_dec = int(max_dec_s)
+
+sent_ns = os.stat(sentinel).st_mtime_ns
+skip_exact = {flags_log, fh_log, leads_log}
+skip_names = {
+    "binwalk_entropy.json", "archive_hash.txt", "container_hash.txt",
+    "session.log", "runner_joblog.txt",
+}
+skip_exts = {
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp",
+    ".mp3", ".mp4", ".wav", ".avi", ".ogg",
+    ".gz", ".zip", ".tar", ".7z", ".rar", ".xz",
+    ".pyc", ".o", ".so", ".dll", ".exe",
+}
+
+all_cand: list[str] = []
+top_cand: list[str] = []
+ext_cand: list[str] = []
+
+for root, dirs, files in os.walk(loot_dir):
+    dirs[:] = sorted(d for d in dirs if d not in (".done", ".runner_logs"))
+    for name in sorted(files):
+        fpath = os.path.join(root, name)
+        if fpath in skip_exact or name in skip_names:
+            continue
+        if name == "report.xml" and os.path.basename(root) == "bulk_extractor":
+            continue
+        _, ext = os.path.splitext(name)
+        if ext.lower() in skip_exts:
+            continue
+        try:
+            st = os.stat(fpath)
+        except OSError:
+            continue
+        if st.st_mtime_ns <= sent_ns or st.st_size > max_sz:
+            continue
+        all_cand.append(fpath)
+        if st.st_size <= max_dec:
+            if os.path.basename(root) == "bulk_extractor" and ext.lower() == ".txt":
+                try:
+                    has_data = any(
+                        ln.strip() and not ln.lstrip().startswith("#")
+                        for ln in pathlib.Path(fpath).open("r", encoding="utf-8", errors="ignore")
+                    )
+                except OSError:
+                    has_data = False
+                if not has_data:
+                    continue
+            if "/extracted/" in fpath:
+                ext_cand.append(fpath)
+            else:
+                top_cand.append(fpath)
+
+with open(scan_out, "wb") as f1, open(top_out, "wb") as f2, open(ext_out, "wb") as f3:
+    if all_cand:
+        f1.write("\0".join(all_cand).encode("utf-8", errors="surrogateescape") + b"\0")
+    if top_cand:
+        f2.write("\0".join(top_cand).encode("utf-8", errors="surrogateescape") + b"\0")
+    if ext_cand:
+        f3.write("\0".join(ext_cand).encode("utf-8", errors="surrogateescape") + b"\0")
+PYEOF
+
+    if [[ ! -s "$_SCAN_LIST" ]]; then
+        rm -f "$_SCAN_LIST" "$_DC_TOP_LIST" "$_DC_EXT_LIST" "$_DC_MERGED_LIST"
+        _SCAN_LIST=""; _DC_TOP_LIST=""; _DC_EXT_LIST=""; _DC_MERGED_LIST=""
+        return 0
+    fi
+
+    # 1. Batch direct rg across 100% of candidate files in one pass
+    declare -A _DIRECT_HIT_FILES=()
+    local _rf _rm
+    while IFS= read -r -d '' _rf && IFS= read -r _rm; do
+        _DIRECT_HIT_FILES["$_rf"]=1
+        log_match "$_rf" "$_rm" "direct"
+    done < <(xargs -0 -r rg -0 --no-heading --with-filename --color=never -f "$RG_PATTERNS" -- < "$_SCAN_LIST" 2>/dev/null || true)
+
+    # 2. Batch partial / split-flag lead check (non-alerting)
+    local _lf _lm
+    if [[ -n "$FLAG_PREFIX" ]]; then
+        while IFS= read -r -d '' _lf && IFS= read -r _lm; do
+            [[ -n "${_DIRECT_HIT_FILES[$_lf]:-}" ]] && continue
+            log_lead "$_lf" "$_lm" "partial-prefix"
+        done < <(xargs -0 -r rg -0 --no-heading --with-filename --color=never -F -- "$FLAG_PREFIX" < "$_SCAN_LIST" 2>/dev/null | head -n 20 || true)
+    fi
+    while IFS= read -r -d '' _lf && IFS= read -r _lm; do
+        [[ -n "${_DIRECT_HIT_FILES[$_lf]:-}" ]] && continue
+        log_lead "$_lf" "$_lm" "fragment-clue"
+    done < <(xargs -0 -r rg -0 --no-heading --with-filename --color=never -i -e 'flag\s*(fragment|part)' < "$_SCAN_LIST" 2>/dev/null | head -n 20 || true)
+
+    # 3. Decode-chain pass: prioritize top-level tool outputs over extracted blobs, bounded by count & time
+    cat "$_DC_TOP_LIST" "$_DC_EXT_LIST" > "$_DC_MERGED_LIST" 2>/dev/null || true
+    if [[ -s "$_DC_MERGED_LIST" ]]; then
+        local decode_count=0
+        local sweep_start elapsed
+        sweep_start=$(date +%s)
+        while IFS= read -r -d '' f; do
+            [[ -n "${_DIRECT_HIT_FILES[$f]:-}" ]] && continue
+            elapsed=$(( $(date +%s) - sweep_start ))
+            if [[ "$decode_count" -ge "$MAX_DECODE_FILES" || "$elapsed" -ge "$DECODE_SWEEP_BUDGET" ]]; then
+                log_info "flaghunt.sh: decode budget reached (files=${decode_count}, elapsed=${elapsed}s) — direct rg already checked all files."
+                break
+            fi
+            decode_count=$((decode_count + 1))
+            _decode_one_file "$f"
+        done < <(xargs -0 -r rg -0 -l -- '\S{8,}' < "$_DC_MERGED_LIST" 2>/dev/null || true)
+    fi
+
+    rm -f "$_SCAN_LIST" "$_DC_TOP_LIST" "$_DC_EXT_LIST" "$_DC_MERGED_LIST"
+    _SCAN_LIST=""; _DC_TOP_LIST=""; _DC_EXT_LIST=""; _DC_MERGED_LIST=""
+}
+
 # ── Sentinel: tracks the end-of-last-cycle time for find -newer ──────────
 SENTINEL=$(mktemp)
 _cleanup_flaghunt() {
-    rm -f "$SENTINEL" "$RG_PATTERNS" "${_NEXT_TMP:-}" "${_DC_STDERR:-}" "${_DC_STDOUT:-}"
+    rm -f "$SENTINEL" "$RG_PATTERNS" "${_NEXT_TMP:-}" "${_DC_STDERR:-}" "${_DC_STDOUT:-}" \
+        "${_SCAN_LIST:-}" "${_DC_TOP_LIST:-}" "${_DC_EXT_LIST:-}" "${_DC_MERGED_LIST:-}"
     log_info "flaghunt.sh stopped (pid=$$)."
 }
 trap _cleanup_flaghunt EXIT
@@ -277,9 +342,7 @@ fi
 # ── Main: --once mode ─────────────────────────────────────────────────────
 if [[ "$ONCE" -eq 1 ]]; then
     log_info "flaghunt.sh: --once scan of ${LOOT_DIR}…"
-    while IFS= read -r -d '' f; do
-        check_file "$f"
-    done < <(find "$LOOT_DIR" -newer "$SENTINEL" -type f -print0 2>/dev/null)
+    _scan_since "$SENTINEL"
     log_info "flaghunt.sh: --once scan complete."
     exit 0
 fi
@@ -289,11 +352,7 @@ log_info "flaghunt.sh: watch loop running (interval=${POLL_INTERVAL}s) — send 
 
 while true; do
     _NEXT_TMP=$(mktemp)   # mtime = "now"; becomes the sentinel for the next cycle
-
-    while IFS= read -r -d '' f; do
-        check_file "$f"
-    done < <(find "$LOOT_DIR" -newer "$SENTINEL" -type f -print0 2>/dev/null)
-
+    _scan_since "$SENTINEL"
     mv "$_NEXT_TMP" "$SENTINEL"
     _NEXT_TMP=""
     sleep "$POLL_INTERVAL"

@@ -256,16 +256,93 @@ def _try_rot(data: bytes, flag_prefix: Optional[str] = None) -> Optional[bytes]:
 
     return None
 
+def _try_escaped_hex(data: bytes) -> Optional[bytes]:
+    if len(data) > 65536:
+        return None
+    text = _decode_ascii_strict(data)
+    if text is None:
+        return None
+    s = text.strip()
+    if re.fullmatch(r"(?:\\x[0-9a-fA-F]{2}){4,}", s):
+        raw = bytes.fromhex(s.replace("\\x", ""))
+        return raw if _is_text_like(raw, 0.85) else None
+    if re.fullmatch(r"(?:\\[0-9a-fA-F]{2}){6,}", s):
+        raw = bytes.fromhex(s.replace("\\", ""))
+        return raw if _is_text_like(raw, 0.85) else None
+    return None
+
+
+def _try_octal_ascii(data: bytes) -> Optional[bytes]:
+    if len(data) > 65536:
+        return None
+    text = _decode_ascii_strict(data)
+    if text is None:
+        return None
+    s = text.strip()
+    if not s:
+        return None
+    if re.fullmatch(r"(?:\\[0-3][0-7]{2}){4,}", s):
+        vals = [int(tok, 8) for tok in s.split("\\")[1:]]
+    elif re.fullmatch(r"[0-3][0-7]{2}(?:[\s,]+[0-3][0-7]{2}){5,}", s):
+        vals = [int(tok, 8) for tok in re.split(r"[\s,]+", s) if tok]
+    else:
+        return None
+    if not all((32 <= v <= 126) or v in (9, 10, 13) for v in vals):
+        return None
+    return bytes(vals)
+
+
+def _try_binary_ascii(data: bytes) -> Optional[bytes]:
+    if len(data) > 65536:
+        return None
+    text = _decode_ascii_strict(data)
+    if text is None:
+        return None
+    s = text.strip()
+    if not s or not re.fullmatch(r"[01\s]+", s):
+        return None
+    tokens = s.split()
+    if len(tokens) >= 4 and all(len(t) == 8 for t in tokens):
+        vals = [int(t, 2) for t in tokens]
+    else:
+        bits = "".join(tokens)
+        if len(bits) < 32 or len(bits) % 8 != 0:
+            return None
+        vals = [int(bits[i : i + 8], 2) for i in range(0, len(bits), 8)]
+    out = bytes(vals)
+    return out if _is_text_like(out, 0.85) else None
+
+
+def _try_decimal_ascii(data: bytes) -> Optional[bytes]:
+    if len(data) > 65536:
+        return None
+    text = _decode_ascii_strict(data)
+    if text is None:
+        return None
+    s = text.strip()
+    if not re.fullmatch(r"\d{1,3}(?:[\s,]+\d{1,3}){5,}", s):
+        return None
+    vals = [int(tok) for tok in re.split(r"[\s,]+", s) if tok]
+    if not all((32 <= v <= 126) or v in (9, 10, 13) for v in vals):
+        return None
+    out = bytes(vals)
+    return out if _is_text_like(out, 0.85) else None
+
+
 DECODERS: list[tuple[str, Callable[[bytes], Optional[bytes]]]] = [
-    ("gzip",       _try_gzip),
-    ("zlib",       _try_zlib),
-    ("base85",     _try_base85),
-    ("base64",     _try_base64),
-    ("base64url",  _try_base64_url),
-    ("base58",     _try_base58),
-    ("base32",     _try_base32),
-    ("hex",        _try_hex),
-    ("url",        _try_url),
+    ("gzip",         _try_gzip),
+    ("zlib",         _try_zlib),
+    ("escaped_hex",  _try_escaped_hex),
+    ("octal_ascii",  _try_octal_ascii),
+    ("binary_ascii", _try_binary_ascii),
+    ("decimal_ascii",_try_decimal_ascii),
+    ("base85",       _try_base85),
+    ("base64",       _try_base64),
+    ("base64url",    _try_base64_url),
+    ("base58",       _try_base58),
+    ("base32",       _try_base32),
+    ("hex",          _try_hex),
+    ("url",          _try_url),
 ]
 
 # Binary-output decoders that may produce non-text intermediate results

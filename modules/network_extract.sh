@@ -47,16 +47,71 @@ for proto in $SUPPORTED_PROTOS; do
     fi
 done
 
-# Recursively identify carved objects
-if [[ -d "$EXTRACT_DIR" && "$(ls -A "$EXTRACT_DIR" 2>/dev/null)" ]]; then
-    log_info "network_extract.sh: Objects carved! Routing back through identify.sh..."
-    for obj in "$EXTRACT_DIR"/*; do
-        if [[ -f "$obj" ]]; then
-            obj_name=$(basename "$obj")
-            obj_loot="${EXTRACT_DIR}/${obj_name}_loot"
+# Recursively identify unique carved objects (deduplicated + capped + length-safe dirs)
+if [[ -d "$EXTRACT_DIR" && -n "$(ls -A "$EXTRACT_DIR" 2>/dev/null)" ]]; then
+    CARVED_SUMMARY="${EXTRACT_DIR}/carved_objects_summary.out"
+    MAX_CARVED_IDENTIFY="${MAX_CARVED_IDENTIFY:-10}"
+    log_info "network_extract.sh: Analyzing carved objects (dedup + cap=${MAX_CARVED_IDENTIFY})..."
+    UNIQUE_OBJS=$(python3 - "$EXTRACT_DIR" "$CARVED_SUMMARY" "$MAX_CARVED_IDENTIFY" <<'PYEOF'
+import hashlib, pathlib, subprocess, sys
+
+edir = pathlib.Path(sys.argv[1])
+summary_path = pathlib.Path(sys.argv[2])
+max_ident = int(sys.argv[3])
+
+seen = {}
+for p in sorted(edir.iterdir()):
+    if not p.is_file() or p.name == summary_path.name:
+        continue
+    try:
+        h = hashlib.sha256(p.read_bytes()).hexdigest()
+    except OSError:
+        continue
+    if h not in seen:
+        seen[h] = [p, 1]
+    else:
+        seen[h][1] += 1
+        p.unlink(missing_ok=True)
+
+def _file_desc(p: pathlib.Path) -> str:
+    try:
+        r = subprocess.run(["file", "-b", "--", str(p)], capture_output=True, text=True, timeout=5, check=False)
+        return r.stdout.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+rows = []
+for h, (p, count) in seen.items():
+    desc = _file_desc(p)
+    rows.append((h, count, p, desc))
+
+with open(summary_path, "w", encoding="utf-8") as fh:
+    fh.write("=== TASK-NETWORK-002: Unique Carved Objects Summary ===\n")
+    fh.write(f"Total unique objects: {len(rows)}\n\n")
+    for h, count, p, desc in rows:
+        fh.write(f"  [{count}x] {p.stat().st_size:>8d}B  sha256={h[:12]}  {p.name[:80]}  ({desc})\n")
+
+# Prioritize non-HTML/plain-text binaries/archives/images/PDFs first for full identify.sh
+def _prio(item: tuple) -> tuple:
+    _h, _c, p, desc = item
+    dl = desc.lower()
+    interesting = any(k in dl for k in ("zip", "archive", "image", "png", "jpeg", "pdf", "elf", "executable", "pcap", "data", "gzip", "7-zip"))
+    return (0 if interesting else 1, -p.stat().st_size, p.name)
+
+rows_sorted = sorted(rows, key=_prio)
+for h, _count, p, _desc in rows_sorted[:max_ident]:
+    safe_prefix = "".join(c if c.isalnum() or c in "-_." else "_" for c in p.name)[:48] or "obj"
+    print(f"{p}\t{h[:10]}_{safe_prefix}_loot")
+PYEOF
+    ) || true
+
+    if [[ -n "$UNIQUE_OBJS" ]]; then
+        while IFS=$'\t' read -r obj loot_sub; do
+            [[ -f "$obj" ]] || continue
+            obj_loot="${EXTRACT_DIR}/${loot_sub}"
             "${SCRIPT_DIR}/identify.sh" "$obj" "$obj_loot" || true
-        fi
-    done
+        done <<< "$UNIQUE_OBJS"
+    fi
 else
     log_info "network_extract.sh: No objects exported."
 fi

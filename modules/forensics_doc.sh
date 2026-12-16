@@ -74,6 +74,17 @@ if [[ $IS_PDF -eq 1 ]]; then
 60	should	${LOOT_DIR}/pdf-parser.out	${PDFPARSER_BIN} -a $(printf '%q' "$CHALLENGE")
 60	stretch	${LOOT_DIR}/peepdf.out	peepdf -f $(printf '%q' "$CHALLENGE")
 EOF
+    if command -v pdftotext &>/dev/null; then
+        cat <<EOF >> "$JOBS"
+30	should	${LOOT_DIR}/pdftotext.out	pdftotext $(printf '%q' "$CHALLENGE") -
+EOF
+    fi
+    if command -v pdfimages &>/dev/null; then
+        mkdir -p "${LOOT_DIR}/extracted/pdf_images"
+        cat <<EOF >> "$JOBS"
+60	stretch	${LOOT_DIR}/pdfimages.out	pdfimages -all $(printf '%q' "$CHALLENGE") $(printf '%q' "${LOOT_DIR}/extracted/pdf_images/img") && ls -lh $(printf '%q' "${LOOT_DIR}/extracted/pdf_images")
+EOF
+    fi
 fi
 
 if [[ $IS_OFFICE -eq 1 ]]; then
