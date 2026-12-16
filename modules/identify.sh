@@ -18,6 +18,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: identify.sh <challenge> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: identify.sh <challenge> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 mkdir -p "$LOOT_DIR"
 
@@ -32,8 +33,8 @@ if [[ ! -e "$CHALLENGE" ]]; then
     exit 1
 fi
 
-CHALLENGE="$(realpath "$CHALLENGE")"
-LOOT_DIR="$(realpath "$LOOT_DIR")"
+CHALLENGE="$(realpath -- "$CHALLENGE")"
+LOOT_DIR="$(realpath -- "$LOOT_DIR")"
 
 OUT="${LOOT_DIR}/identify.out"
 : > "$OUT"   # truncate/create
@@ -97,23 +98,24 @@ if command -v binwalk &>/dev/null; then
     sep
     printf '\n[binwalk — entropy]\n'
     # binwalk 3.x: -E / --entropy writes <filename>.png to the *current directory*
-    # regardless of -C; cd into loot dir so the PNG lands there.
-    BNAME="$(basename "$CHALLENGE")"
-    ( cd "${LOOT_DIR}" && binwalk -E "$CHALLENGE" 2>&1 | grep -v '^Saving plot' ) || true
+    # regardless of -C; run a single combined -E -l call strictly inside LOOT_DIR
+    # so both the PNG plot and JSON log land in LOOT_DIR with zero CWD pollution.
+    BNAME="$(basename -- "$CHALLENGE")"
+    ENTROPY_JSON="${LOOT_DIR}/binwalk_entropy.json"
+    ( cd "${LOOT_DIR}" && binwalk -E -l "$ENTROPY_JSON" "$CHALLENGE" 2>&1 | grep -v '^Saving plot' ) || true
     PNG_CANDIDATE="${LOOT_DIR}/${BNAME}.png"
     if [[ -f "$PNG_CANDIDATE" ]]; then
-        mv "$PNG_CANDIDATE" "${LOOT_DIR}/binwalk_entropy.png" 2>/dev/null || true
+        mv -- "$PNG_CANDIDATE" "${LOOT_DIR}/binwalk_entropy.png" 2>/dev/null || true
         printf 'entropy plot saved → %s/binwalk_entropy.png\n' "$LOOT_DIR"
     fi
     # Textual entropy summary — flag high-entropy offsets from JSON log
-    ENTROPY_JSON="${LOOT_DIR}/binwalk_entropy.json"
-    binwalk -E -l "$ENTROPY_JSON" "$CHALLENGE" &>/dev/null || true
     if [[ -f "$ENTROPY_JSON" ]]; then
         printf '\n[entropy summary — offsets with entropy > 7.0 flagged as HIGH]\n'
-        python3 -c "
+        python3 - "$ENTROPY_JSON" <<'PYEOF' 2>/dev/null || printf '  (entropy JSON parse skipped)\n'
 import json, sys
 try:
-    data = json.load(open('${ENTROPY_JSON}'))
+    with open(sys.argv[1], 'r', encoding='utf-8') as fh:
+        data = json.load(fh)
     rows = data if isinstance(data, list) else data.get('results', [])
     found = []
     for r in rows:
@@ -127,7 +129,7 @@ try:
         print('  (no regions above 7.0 entropy threshold)')
 except Exception as e:
     print(f'  (entropy parse error: {e})')
-" 2>/dev/null || printf '  (entropy JSON parse skipped)\n'
+PYEOF
     fi
 else
     printf '(binwalk not installed)\n'

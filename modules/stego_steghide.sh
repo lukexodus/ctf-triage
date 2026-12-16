@@ -61,7 +61,17 @@ EOF
 fi
 
 STEGSEEK_OUT="${LOOT_DIR}/stegseek.out"
-log_info "stego_steghide.sh: Detected steghide-compatible format. Testing small wordlist."
+log_info "stego_steghide.sh: Detected steghide-compatible format. Testing empty passphrase and wordlist."
+
+# Fast check: many CTF JPEG/WAV steghide challenges use an empty passphrase ("")
+if command -v steghide >/dev/null 2>&1; then
+    empty_ec=0
+    timeout 10 steghide extract -sf "$CHALLENGE" -p "" -xf "$STEGSEEK_OUT" -f >/dev/null 2>&1 || empty_ec=$?
+    if [[ "$empty_ec" -eq 0 && -s "$STEGSEEK_OUT" ]]; then
+        log_success "stego_steghide.sh: 🚩 Steghide extracted payload with empty passphrase! Output saved to ${STEGSEEK_OUT}"
+        exit 0
+    fi
+fi
 
 # Try stegseek first since it's orders of magnitude faster
 if command -v stegseek >/dev/null 2>&1; then

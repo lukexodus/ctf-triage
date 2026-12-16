@@ -3,9 +3,15 @@
 # Handles wordlist selection and timeouts based on config/wordlists.conf
 # Callers must define SCRIPT_DIR before sourcing.
 
+_ENV_DEEP_CRACK="${CTF_DEEP_CRACK:-}"
+_ENV_CRACK_TIMEOUT="${CRACK_TIMEOUT:-}"
 if [[ -f "${SCRIPT_DIR}/../config/wordlists.conf" ]]; then
     source "${SCRIPT_DIR}/../config/wordlists.conf"
 fi
+# Explicit environment overrides take precedence over config/wordlists.conf
+[[ -n "$_ENV_DEEP_CRACK" ]] && CTF_DEEP_CRACK="$_ENV_DEEP_CRACK"
+[[ -n "$_ENV_CRACK_TIMEOUT" ]] && CRACK_TIMEOUT="$_ENV_CRACK_TIMEOUT"
+unset _ENV_DEEP_CRACK _ENV_CRACK_TIMEOUT
 
 # Only apply these defaults if wordlists.conf didn't already set them —
 # a plain "=" here would silently overwrite any value sourced above.

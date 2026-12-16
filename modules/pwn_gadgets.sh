@@ -14,16 +14,13 @@ CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
 mkdir -p "$LOOT_DIR"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 CHAL_DIR="$(dirname "$CHALLENGE_ABS")"
 
 ONE_GADGET_OUT="${LOOT_DIR}/one_gadget.out"
 
 # Find libc*.so* in the same directory as the challenge
-LIBC_FILE=""
-if ls "$CHAL_DIR"/libc*.so* 1> /dev/null 2>&1; then
-    LIBC_FILE=$(ls "$CHAL_DIR"/libc*.so* | head -n 1)
-fi
+LIBC_FILE="$(find "$CHAL_DIR" -maxdepth 1 -type f -name 'libc*.so*' -print -quit 2>/dev/null || true)"
 
 if [[ -z "$LIBC_FILE" || ! -f "$LIBC_FILE" ]]; then
     log_info "pwn_gadgets.sh: No libc provided alongside the binary. Skipping one_gadget enumeration."
@@ -48,8 +45,9 @@ if command -v one_gadget &> /dev/null; then
         log_warn "pwn_gadgets.sh: one_gadget returned an error (exit $TOOL_EXIT). See output."
     fi
 else
-    log_warn "pwn_gadgets.sh: one_gadget not found in PATH. Skipping."
+    log_warn "pwn_gadgets.sh: one_gadget not found in PATH. Skipping (exit 2)."
     echo "Error: one_gadget not installed." > "$ONE_GADGET_OUT"
+    exit 2
 fi
 
 exit 0

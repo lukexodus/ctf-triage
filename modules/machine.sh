@@ -19,31 +19,52 @@ LOOT_DIR="${2:?Usage: $0 <host_or_host:port> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
 
 mkdir -p "$LOOT_DIR"
+LOOT_DIR="$(realpath -- "$LOOT_DIR")"
+RUNNER_LOGS="${LOOT_DIR}/.runner_logs"
+mkdir -p "$RUNNER_LOGS"
+FOCUS="${CTF_FOCUS:-all}"
 
-log_info "machine.sh: starting machine-exploitation triage on $TARGET"
+log_info "machine.sh: starting machine-exploitation triage on $TARGET (focus=${FOCUS})"
 
-batch_exit=0
+JOBS1=$(mktemp)
+JOBS2=$(mktemp)
+trap 'rm -f "$JOBS1" "$JOBS2"' EXIT
 
-_run() {
-    local label="$1"
-    local priority="$2"
-    local script="$3"
-    local ec=0
-    bash "$script" "$TARGET" "$LOOT_DIR" "$FLAG_PREFIX" || ec=$?
-    case "$ec" in
-        0|2) : ;;   # ok or skipped — continue
-        *)
-            log_error "machine.sh: $label exited $ec"
-            [[ "$priority" == "must" ]] && batch_exit=1
-            ;;
-    esac
-    return 0    # don't let _run itself fail — errors tracked in batch_exit
-}
+pass1_exit=2
+if [[ "$FOCUS" == "all" || "$FOCUS" == "scan" ]]; then
+    printf '180\tshould\t%s/machine_scan.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/machine_scan.sh" "$TARGET" "$LOOT_DIR" "$FLAG_PREFIX" > "$JOBS1"
+    pass1_exit=0
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS1" || pass1_exit=$?
+fi
 
-_run "TASK-MACHINE-001 nmap scan"         should  "${SCRIPT_DIR}/machine_scan.sh"
-_run "TASK-MACHINE-002 searchsploit CVE"  should  "${SCRIPT_DIR}/machine_cve.sh"   2>/dev/null || true
-_run "TASK-MACHINE-003 default creds"     stretch "${SCRIPT_DIR}/machine_creds.sh" 2>/dev/null || true
-_run "TASK-MACHINE-004 smb/nfs enum"      stretch "${SCRIPT_DIR}/machine_smb_nfs.sh" 2>/dev/null || true
+: > "$JOBS2"
+if [[ "$FOCUS" == "all" || "$FOCUS" == "cve" ]]; then
+    printf '90\tshould\t%s/machine_cve.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/machine_cve.sh" "$TARGET" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+if [[ "$FOCUS" == "all" || "$FOCUS" == "creds" ]]; then
+    printf '120\tstretch\t%s/machine_creds.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/machine_creds.sh" "$TARGET" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+if [[ "$FOCUS" == "all" || "$FOCUS" == "smb_nfs" ]]; then
+    printf '120\tstretch\t%s/machine_smb_nfs.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/machine_smb_nfs.sh" "$TARGET" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+
+pass2_exit=2
+if [[ -s "$JOBS2" ]]; then
+    pass2_exit=0
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2" || pass2_exit=$?
+fi
+
+if [[ "$pass1_exit" -eq 1 || "$pass2_exit" -eq 1 ]]; then
+    batch_exit=1
+elif [[ "$pass1_exit" -eq 0 || "$pass2_exit" -eq 0 ]]; then
+    batch_exit=0
+else
+    batch_exit=2
+fi
 
 log_info "machine.sh: done — exit ${batch_exit}"
 exit "$batch_exit"

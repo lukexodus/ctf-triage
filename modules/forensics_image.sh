@@ -16,11 +16,13 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: forensics_image.sh <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: forensics_image.sh <challenge> <loot_dir>}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     log_warn "forensics_image.sh: ${CHALLENGE} is not a valid file (exit 2)"
     exit 2
 fi
+CHALLENGE="$(realpath -- "$CHALLENGE")"
 
 FILE_SIG=$(file -b "$CHALLENGE" | tr '[:upper:]' '[:lower:]' || true)
 IS_DISK=0
@@ -66,8 +68,8 @@ if [[ $IS_DISK -eq 1 ]]; then
     # is not a tool failure — see the must/should distinction in this
     # file's header comment for the reasoning.
     MMLS_JOBS=$(mktemp)
-    printf '60\tshould\t%s/mmls.out\tmmls "%s"\n' \
-        "$LOOT_DIR" "$(printf '%q' "$CHALLENGE")" > "$MMLS_JOBS"
+    printf '60\tshould\t%s/mmls.out\tmmls %q\n' \
+        "$LOOT_DIR" "$CHALLENGE" > "$MMLS_JOBS"
     MMLS_BATCH_JOBLOG=$(mktemp)
     MMLS_EXIT=0
     bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" \
@@ -110,12 +112,12 @@ if [[ $IS_DISK -eq 1 ]]; then
         # itself parses the same string correctly. Pass it through as a
         # plain string.
         cat <<EOF >> "$JOBS"
-120	must	${LOOT_DIR}/fls.out	fls -r -o ${PART_OFFSET} "$(printf '%q' "$CHALLENGE")"
+120	must	${LOOT_DIR}/fls.out	fls -r -o ${PART_OFFSET} $(printf '%q' "$CHALLENGE")
 EOF
     else
         log_info "forensics_image.sh: no partition table detected, running fls without an offset (bare filesystem image)"
         cat <<EOF >> "$JOBS"
-120	must	${LOOT_DIR}/fls.out	fls -r "$(printf '%q' "$CHALLENGE")"
+120	must	${LOOT_DIR}/fls.out	fls -r $(printf '%q' "$CHALLENGE")
 EOF
     fi
 fi
@@ -145,12 +147,12 @@ if [[ $IS_MEM -eq 1 ]]; then
         
         # Curated fast subset of plugins (volatility 3 naming)
         cat <<EOF >> "$JOBS"
-300	must	${VOL_DIR}/pslist.out	vol -f "$(printf '%q' "$CHALLENGE")" ${OS_PROFILE}.pslist.PsList
+300	must	${VOL_DIR}/pslist.out	vol -f $(printf '%q' "$CHALLENGE") ${OS_PROFILE}.pslist.PsList
 EOF
         if [[ "$OS_PROFILE" == "windows" ]]; then
             cat <<EOF >> "$JOBS"
-600	should	${VOL_DIR}/filescan.out	vol -f "$(printf '%q' "$CHALLENGE")" ${OS_PROFILE}.filescan.FileScan
-600	stretch	${VOL_DIR}/dumpfiles_info.out	echo "Run dumpfiles manually: vol -f \"$CHALLENGE\" -o \"${VOL_DIR}\" windows.dumpfiles.DumpFiles --physaddr <ADDR>"
+600	should	${VOL_DIR}/filescan.out	vol -f $(printf '%q' "$CHALLENGE") ${OS_PROFILE}.filescan.FileScan
+600	stretch	${VOL_DIR}/dumpfiles_info.out	printf 'Run dumpfiles manually: vol -f %s -o %s windows.dumpfiles.DumpFiles --physaddr <ADDR>\n' $(printf '%q' "$CHALLENGE") $(printf '%q' "$VOL_DIR")
 EOF
         fi
     else

@@ -19,7 +19,7 @@ if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
 fi
 
 mkdir -p "$LOOT_DIR"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 
 CHECKSEC_OUT="${LOOT_DIR}/checksec.out"
 STRINGS_OUT="${LOOT_DIR}/strings.out"
@@ -33,8 +33,8 @@ JOBS=$(mktemp)
 trap 'rm -f "$JOBS"' EXIT
 
 cat <<EOF > "$JOBS"
-30	must	${STRINGS_OUT}	bash "$(printf '%q' "$WORKER")" strings "$(printf '%q' "$CHALLENGE_ABS")"
-30	should	${CHECKSEC_OUT}	bash "$(printf '%q' "$WORKER")" checksec "$(printf '%q' "$CHALLENGE_ABS")"
+30	must	${STRINGS_OUT}	bash $(printf '%q' "$WORKER") strings $(printf '%q' "$CHALLENGE_ABS")
+30	should	${CHECKSEC_OUT}	bash $(printf '%q' "$WORKER") checksec $(printf '%q' "$CHALLENGE_ABS")
 EOF
 
 log_info "rev_triage.sh: dispatching strings+checksec batch to runner.sh"

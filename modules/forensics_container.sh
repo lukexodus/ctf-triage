@@ -17,6 +17,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: forensics_container.sh <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: forensics_container.sh <challenge> <loot_dir>}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 IDENTIFY_OUT="${LOOT_DIR}/identify.out"
 CONTAINER_OUT="${LOOT_DIR}/container_id.out"

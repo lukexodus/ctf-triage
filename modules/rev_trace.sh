@@ -19,7 +19,7 @@ if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
 fi
 
 PACKER_OUT="${LOOT_DIR}/packer_id.out"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 
 if [[ ! -f "$PACKER_OUT" ]]; then
     log_warn "rev_trace.sh: Prerequisites not met (missing packer_id.out). Run rev_triage.sh first."
@@ -90,13 +90,15 @@ trap 'rm -f "$JOBS"' EXIT
 : > "$JOBS"
 
 if command -v strace &> /dev/null; then
-    echo "8	must	${STRACE_OUT}	bash \"$(printf '%q' "$WORKER")\" strace \"$(printf '%q' "$CHALLENGE_ABS")\" \"$(printf '%q' "$STRACE_OUT")\"" >> "$JOBS"
+    printf '8\tmust\t%s\tbash %q strace %q %q\n' \
+        "$STRACE_OUT" "$WORKER" "$CHALLENGE_ABS" "$STRACE_OUT" >> "$JOBS"
 else
     log_info "rev_trace.sh: strace not found in PATH."
 fi
 
 if command -v ltrace &> /dev/null; then
-    echo "8	should	${LTRACE_OUT}	bash \"$(printf '%q' "$WORKER")\" ltrace \"$(printf '%q' "$CHALLENGE_ABS")\" \"$(printf '%q' "$LTRACE_OUT")\"" >> "$JOBS"
+    printf '8\tshould\t%s\tbash %q ltrace %q %q\n' \
+        "$LTRACE_OUT" "$WORKER" "$CHALLENGE_ABS" "$LTRACE_OUT" >> "$JOBS"
 else
     log_info "rev_trace.sh: ltrace not found in PATH."
 fi

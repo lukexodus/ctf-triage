@@ -21,16 +21,24 @@
 [[ -n "${_LOGGING_SH_LOADED:-}" ]] && return 0
 _LOGGING_SH_LOADED=1
 
-# Auto-activate local .venv if present
+# Auto-activate local .venv and user Ruby gem bins (zsteg/one_gadget) if present
 _PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -d "${_PROJECT_ROOT}/.venv/bin" && ":$PATH:" != *":${_PROJECT_ROOT}/.venv/bin:"* ]]; then
     export PATH="${_PROJECT_ROOT}/.venv/bin:$PATH"
     export VIRTUAL_ENV="${_PROJECT_ROOT}/.venv"
 fi
+if [[ -n "${HOME:-}" && -d "${HOME}/.local/share/gem/ruby" ]]; then
+    for _gem_bin in "${HOME}/.local/share/gem/ruby"/*/bin; do
+        if [[ -d "$_gem_bin" && ":$PATH:" != *":${_gem_bin}:"* ]]; then
+            export PATH="${PATH}:${_gem_bin}"
+        fi
+    done
+    unset _gem_bin
+fi
 
 # ── Internal state ────────────────────────────────────────────────────────
-_LOG_FILE=""        # set by log_session_start
-_TOOL_START_TS=""   # set by log_tool_start, consumed by log_tool_end
+_LOG_FILE="${_LOG_FILE:-}"  # set & exported by log_session_start
+_TOOL_START_TS=""           # set by log_tool_start, consumed by log_tool_end
 
 # ── Colour codes (only used when stdout is a terminal) ────────────────────
 _RED=$'\e[1;31m'
@@ -74,7 +82,7 @@ _log_write() {
 
 log_session_start() {
     local loot_dir="$1"
-    _LOG_FILE="${loot_dir}/session.log"
+    export _LOG_FILE="${loot_dir}/session.log"
     {
         printf '# ctf-triage session log\n'
         printf '# started : %s\n' "$(_ts)"

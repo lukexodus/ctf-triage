@@ -17,11 +17,13 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: forensics_doc.sh <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: forensics_doc.sh <challenge> <loot_dir>}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     log_warn "forensics_doc.sh: ${CHALLENGE} is not a valid file (exit 2)"
     exit 2
 fi
+CHALLENGE="$(realpath -- "$CHALLENGE")"
 
 MIME=""
 if [[ -f "${LOOT_DIR}/identify.out" ]]; then
@@ -60,17 +62,17 @@ trap 'rm -f "$JOBS"' EXIT
 if [[ $IS_PDF -eq 1 ]]; then
     log_info "forensics_doc.sh: Detected PDF format."
     cat <<EOF >> "$JOBS"
-30	must	${LOOT_DIR}/pdfid.out	pdfid "$(printf '%q' "$CHALLENGE")"
-60	should	${LOOT_DIR}/pdf-parser.out	pdf-parser -a "$(printf '%q' "$CHALLENGE")"
-60	stretch	${LOOT_DIR}/peepdf.out	peepdf -f "$(printf '%q' "$CHALLENGE")"
+30	must	${LOOT_DIR}/pdfid.out	pdfid $(printf '%q' "$CHALLENGE")
+60	should	${LOOT_DIR}/pdf-parser.out	pdf-parser -a $(printf '%q' "$CHALLENGE")
+60	stretch	${LOOT_DIR}/peepdf.out	peepdf -f $(printf '%q' "$CHALLENGE")
 EOF
 fi
 
 if [[ $IS_OFFICE -eq 1 ]]; then
     log_info "forensics_doc.sh: Detected MS Office / OLE format."
     cat <<EOF >> "$JOBS"
-30	must	${LOOT_DIR}/oleid.out	oleid "$(printf '%q' "$CHALLENGE")"
-60	must	${LOOT_DIR}/olevba.out	olevba "$(printf '%q' "$CHALLENGE")"
+30	must	${LOOT_DIR}/oleid.out	oleid $(printf '%q' "$CHALLENGE")
+60	must	${LOOT_DIR}/olevba.out	olevba $(printf '%q' "$CHALLENGE")
 EOF
 fi
 

@@ -37,7 +37,8 @@ import base64
 import binascii
 import gzip
 import re
-from typing import Optional
+import time
+from typing import Callable, Optional
 import zlib
 from urllib.parse import unquote_to_bytes
 
@@ -58,31 +59,40 @@ def _is_text_like(data: bytes, threshold: float = DEFAULT_MIN_PRINTABLE) -> bool
 # ── Individual decoders ───────────────────────────────────────────────────
 # Each returns decoded bytes on success, None if not applicable.
 
+def _decode_ascii_strict(data: bytes) -> Optional[str]:
+    try:
+        return data.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+
+
 def _try_base64(data: bytes) -> Optional[bytes]:
-    text = data.decode("ascii", errors="ignore").strip().replace("\n", "").replace(" ", "")
-    if not text:
+    raw = _decode_ascii_strict(data)
+    if raw is None:
         return None
-    # Reject if > 5 % of chars are outside the base64 alphabet
-    noise = len(re.sub(r"[A-Za-z0-9+/=]", "", text))
-    if noise / max(len(text), 1) > 0.05:
+    text = re.sub(r"\s+", "", raw)
+    if len(text) < 8 or len(text) % 4 == 1:
         return None
-    # Ensure padding
+    if not re.fullmatch(r"[A-Za-z0-9+/=]+", text):
+        return None
     rem = len(text) % 4
     if rem:
         text += "=" * (4 - rem)
     try:
-        result = base64.b64decode(text)
+        result = base64.b64decode(text, validate=True)
         return result if result != data else None
     except Exception:
         return None
 
 
 def _try_base64_url(data: bytes) -> Optional[bytes]:
-    text = data.decode("ascii", errors="ignore").strip().replace("\n", "").replace(" ", "")
-    if not text:
+    raw = _decode_ascii_strict(data)
+    if raw is None:
         return None
-    noise = len(re.sub(r"[A-Za-z0-9\-_=]", "", text))
-    if noise / max(len(text), 1) > 0.05:
+    text = re.sub(r"\s+", "", raw)
+    if len(text) < 8 or len(text) % 4 == 1:
+        return None
+    if ("-" not in text and "_" not in text) or not re.fullmatch(r"[A-Za-z0-9\-_=]+", text):
         return None
     rem = len(text) % 4
     if rem:
@@ -95,11 +105,13 @@ def _try_base64_url(data: bytes) -> Optional[bytes]:
 
 
 def _try_base32(data: bytes) -> Optional[bytes]:
-    text = data.decode("ascii", errors="ignore").strip().upper().replace("\n", "").replace(" ", "")
-    if not text:
+    raw = _decode_ascii_strict(data)
+    if raw is None:
         return None
-    noise = len(re.sub(r"[A-Z2-7=]", "", text))
-    if noise / max(len(text), 1) > 0.05:
+    text = re.sub(r"\s+", "", raw).upper()
+    if len(text) < 8:
+        return None
+    if not re.fullmatch(r"[A-Z2-7=]+", text):
         return None
     rem = len(text) % 8
     if rem:
@@ -112,7 +124,10 @@ def _try_base32(data: bytes) -> Optional[bytes]:
 
 
 def _try_hex(data: bytes) -> Optional[bytes]:
-    text = data.decode("ascii", errors="ignore").strip().lower().replace("\n", "").replace(" ", "")
+    raw = _decode_ascii_strict(data)
+    if raw is None:
+        return None
+    text = re.sub(r"\s+", "", raw).lower()
     if len(text) < 4 or len(text) % 2 != 0:
         return None
     if not re.fullmatch(r"[0-9a-f]+", text):
@@ -125,8 +140,10 @@ def _try_hex(data: bytes) -> Optional[bytes]:
 
 
 def _try_url(data: bytes) -> Optional[bytes]:
-    text = data.decode("ascii", errors="ignore")
-    if "%" not in text:
+    text = _decode_ascii_strict(data)
+    if text is None or "%" not in text:
+        return None
+    if not re.search(r"%[0-9a-fA-F]{2}", text):
         return None
     try:
         result = unquote_to_bytes(text)
@@ -159,9 +176,16 @@ def _try_zlib(data: bytes) -> Optional[bytes]:
 # docstring for the scoring gate that prevents false positives.
 
 def _try_base85(data: bytes) -> Optional[bytes]:
-    text = data.decode("ascii", errors="ignore").strip().replace("\n", "").replace(" ", "")
-    if not text:
+    raw = _decode_ascii_strict(data)
+    if raw is None:
         return None
+    text = re.sub(r"\s+", "", raw)
+    if not text or len(text) < 5:
+        return None
+    # Avoid decoding plain alphanumeric identifiers/domains/UUIDs as base85
+    if not (text.startswith("<~") and text.endswith("~>")):
+        if re.fullmatch(r"[A-Za-z0-9._:/-]+", text):
+            return None
     try:
         if text.startswith("<~") and text.endswith("~>"):
             return base64.a85decode(text)
@@ -174,61 +198,65 @@ def _try_base85(data: bytes) -> Optional[bytes]:
 
 def _try_base58(data: bytes) -> Optional[bytes]:
     B58_ALPHABET = b'123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+    if len(data) > 512:
+        return None
     try:
         s = data.decode("ascii").strip().replace("\n", "").replace(" ", "").encode('ascii')
     except Exception:
         return None
-        
-    if not s or not all(c in B58_ALPHABET for c in s):
+
+    if len(s) < 8 or len(s) > 512 or not all(c in B58_ALPHABET for c in s):
         return None
-    
+
     n = 0
     for c in s:
         n = n * 58 + B58_ALPHABET.index(c)
-        
+
     res = bytearray()
     while n > 0:
         res.append(n % 256)
         n //= 256
     res.reverse()
-    
+
     for c in s:
         if c == B58_ALPHABET[0]:
             res.insert(0, 0)
         else:
             break
+    if len(res) < 4:
+        return None
     return bytes(res)
 
-def _try_rot(data: bytes, flag_prefix: str = None) -> Optional[bytes]:
-    try:
-        text = data.decode("ascii")
-    except UnicodeDecodeError:
+_ROT_TABLES: list[dict[int, int]] = [
+    str.maketrans(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "abcdefghijklmnopqrstuvwxyz"[i:] + "abcdefghijklmnopqrstuvwxyz"[:i]
+        + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i:] + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[:i],
+    )
+    for i in range(1, 26)
+]
+
+
+def _try_rot(data: bytes, flag_prefix: Optional[str] = None) -> Optional[bytes]:
+    if len(data) > 65536:
         return None
-        
-    for i in range(1, 26):
-        res = []
-        for c in text:
-            if 'a' <= c <= 'z':
-                res.append(chr(((ord(c) - ord('a') + i) % 26) + ord('a')))
-            elif 'A' <= c <= 'Z':
-                res.append(chr(((ord(c) - ord('A') + i) % 26) + ord('A')))
-            else:
-                res.append(c)
-        rtext = "".join(res)
-        
-        # Heuristics for success
-        if flag_prefix and flag_prefix.lower() in rtext.lower():
+    text = _decode_ascii_strict(data)
+    if text is None:
+        return None
+
+    prefix_lc = flag_prefix.lower() if flag_prefix else None
+    words = (" the ", " and ", " of ", " to ", " in ", " you ", " that ", " flag ")
+    for table in _ROT_TABLES:
+        rtext = text.translate(table)
+        rtext_lc = rtext.lower()
+        if prefix_lc and prefix_lc in rtext_lc:
             return rtext.encode("ascii")
-        
-        # Simple english word check
-        words = [" the ", " and ", " of ", " to ", " in ", " you ", " that ", " flag "]
-        matches = sum(1 for w in words if w in rtext.lower())
-        if matches >= 2:
+        if sum(1 for w in words if w in rtext_lc) >= 2:
             return rtext.encode("ascii")
-            
+
     return None
 
-DECODERS = [
+DECODERS: list[tuple[str, Callable[[bytes], Optional[bytes]]]] = [
     ("gzip",       _try_gzip),
     ("zlib",       _try_zlib),
     ("base85",     _try_base85),
@@ -238,7 +266,6 @@ DECODERS = [
     ("base32",     _try_base32),
     ("hex",        _try_hex),
     ("url",        _try_url),
-    ("rot",        _try_rot),
 ]
 
 # Binary-output decoders that may produce non-text intermediate results
@@ -253,7 +280,8 @@ def decode_chain(
     min_printable: float = DEFAULT_MIN_PRINTABLE,
     flag_prefix: Optional[str] = None,
     _depth: int = 0,
-    _chain: Optional[list] = None,
+    _chain: Optional[list[str]] = None,
+    deadline: Optional[float] = None,
 ) -> tuple[bytes, list[str]]:
     """
     Recursively apply decoders until no further decoding is possible.
@@ -266,23 +294,33 @@ def decode_chain(
         _chain = []
     if _depth >= max_depth:
         return data, _chain
+    if deadline is not None and time.monotonic() >= deadline:
+        return data, _chain
 
+    candidates: list[tuple[str, Optional[bytes]]] = []
     for name, fn in DECODERS:
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         try:
-            if name == "rot":
-                result = fn(data, flag_prefix)  # type: ignore[operator]
-            else:
-                result = fn(data)  # type: ignore[operator]
+            candidates.append((name, fn(data)))
         except Exception:
             continue
+    if deadline is None or time.monotonic() < deadline:
+        try:
+            candidates.append(("rot", _try_rot(data, flag_prefix)))
+        except Exception:
+            pass
 
+    for name, result in candidates:
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         if result is None or result == data or len(result) == 0:
             continue
 
         # Recursively try to decode the result further — even if the
         # intermediate result is binary (e.g. base64 → gzip bytes).
         deeper, deeper_chain = decode_chain(
-            result, max_depth, min_printable, flag_prefix, _depth + 1, _chain + [name]
+            result, max_depth, min_printable, flag_prefix, _depth + 1, _chain + [name], deadline
         )
 
         # Text-likeness gate: applied to the FINAL result of the chain,
@@ -334,6 +372,10 @@ def main() -> int:
         "--extract", action="store_true",
         help="Also attempt to decode individual long tokens (words) inside the input",
     )
+    parser.add_argument(
+        "--time-budget", type=float, default=0.0, metavar="SEC",
+        help="Optional soft time budget in seconds for --extract token scanning (0 = unlimited)",
+    )
     args = parser.parse_args()
 
     # ── Read input ────────────────────────────────────────────────────
@@ -351,29 +393,61 @@ def main() -> int:
         return 1  # empty input — nothing to do
 
     # ── Run the chain ─────────────────────────────────────────────────
+    deadline = (time.monotonic() + args.time_budget) if args.time_budget > 0 else None
+
     # Try the whole file first
     decoded, chain = decode_chain(
-        data, 
-        max_depth=args.max_depth, 
-        min_printable=args.min_printable, 
-        flag_prefix=args.flag_prefix
+        data,
+        max_depth=args.max_depth,
+        min_printable=args.min_printable,
+        flag_prefix=args.flag_prefix,
+        deadline=deadline,
     )
     results = []
-    
+
     if chain:
         results.append((decoded, chain))
-    
-    # If --extract is used, try individual long tokens
+
+    # If --extract is used, try individual long tokens (prefiltered and capped for speed)
     if args.extract:
-        for token in set(re.findall(rb'\S{16,}', data)):
-            # Skip if it's the exact same as the whole file (stripping trailing whitespace)
-            if token.strip() == data.strip():
+        raw_tokens = set(re.findall(rb'\S{16,65536}', data))
+        # Strip surrounding quotes/punctuation that commonly wrap encoded tokens in logs/code
+        cleaned_tokens: set[bytes] = set()
+        for tok in raw_tokens:
+            t = tok.strip(b"\"'`,;()[]{}<>")
+            if len(t) < 16 or len(t) > 65536:
                 continue
+            if t == data.strip():
+                continue
+            # Skip obvious file paths, timestamps, IPs, URLs without %XX
+            if t.startswith(b"/") or (b"/" in t and b"=" not in t and b"+" not in t):
+                continue
+            if re.fullmatch(rb"[0-9.:-]+", t):
+                continue
+            cleaned_tokens.add(t)
+
+        def _token_priority(t: bytes) -> tuple[int, int]:
+            # Prioritize high-signal encodings: base64 padding, %XX URL, pure hex, long blobs
+            if t.endswith(b"=") and re.fullmatch(rb"[A-Za-z0-9+/=_-]+", t):
+                return (0, -len(t))
+            if b"%" in t:
+                return (1, -len(t))
+            if len(t) % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", t):
+                return (2, -len(t))
+            if re.fullmatch(rb"[A-Za-z0-9+/=_-]+", t):
+                return (3, -len(t))
+            return (4, -len(t))
+
+        prioritized = sorted(cleaned_tokens, key=_token_priority)[:500]
+        for token in prioritized:
+            if deadline is not None and time.monotonic() >= deadline:
+                break
             tok_dec, tok_chain = decode_chain(
-                token, 
-                max_depth=args.max_depth, 
-                min_printable=args.min_printable, 
-                flag_prefix=args.flag_prefix
+                token,
+                max_depth=args.max_depth,
+                min_printable=args.min_printable,
+                flag_prefix=args.flag_prefix,
+                deadline=deadline,
             )
             if tok_chain:
                 results.append((tok_dec, tok_chain))

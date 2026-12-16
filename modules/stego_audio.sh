@@ -19,6 +19,7 @@ if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     log_warn "stego_audio.sh: ${CHALLENGE} is not a valid file (exit 2)"
     exit 2
 fi
+CHALLENGE="$(realpath -- "$CHALLENGE")"
 
 MIME=$(file -b -i "$CHALLENGE" | cut -d';' -f1 || true)
 IS_AUDIO=0
@@ -52,13 +53,13 @@ trap 'rm -f "$JOBS"' EXIT
 log_info "stego_audio.sh: Detected Audio format. Queueing spectrogram rendering."
 
 cat <<EOF > "$JOBS"
-120	must	${LOOT_DIR}/spectrogram_sox.out	sox "$(printf '%q' "$CHALLENGE")" -n spectrogram -X 500 -y 1024 -z 120 -w kaiser -o "${LOOT_DIR}/spectrogram.png" || echo "sox spectrogram failed"
+120	must	${LOOT_DIR}/spectrogram_sox.out	sox $(printf '%q' "$CHALLENGE") -n spectrogram -X 500 -y 1024 -z 120 -w kaiser -o $(printf '%q' "${LOOT_DIR}/spectrogram.png") || echo "sox spectrogram failed"
 EOF
 
 if [[ $IS_WAV -eq 1 ]]; then
     log_info "stego_audio.sh: File is WAV. Queueing stego_lsb.py for audio LSB."
     cat <<EOF >> "$JOBS"
-300	should	${LOOT_DIR}/audio_lsb.out	python3 "${SCRIPT_DIR}/../lib/stego_lsb.py" "$(printf '%q' "$CHALLENGE")"
+300	should	${LOOT_DIR}/audio_lsb.out	python3 $(printf '%q' "${SCRIPT_DIR}/../lib/stego_lsb.py") $(printf '%q' "$CHALLENGE")
 EOF
 fi
 

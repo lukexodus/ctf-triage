@@ -20,7 +20,7 @@ fi
 
 PACKER_OUT="${LOOT_DIR}/packer_id.out"
 TRACE_SKIP="${LOOT_DIR}/trace_skip_reason.txt"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 FUZZ_DIR="${LOOT_DIR}/fuzz"
 FUZZ_SUMMARY="${LOOT_DIR}/fuzz_summary.out"
 CRASHES_DIR="${FUZZ_DIR}/crashes"
@@ -85,7 +85,7 @@ trap 'rm -f "$JOBS"' EXIT
 
 JOB_TIMEOUT=$((FUZZ_TIMEOUT + 15))
 cat <<EOF > "$JOBS"
-${JOB_TIMEOUT}	must	${FUZZ_SUMMARY}	bash "$(printf '%q' "$WORKER")" "$(printf '%q' "$FUZZER_ARG")" "$(printf '%q' "$CHALLENGE_ABS")" "$(printf '%q' "$SEED_DIR")" "$(printf '%q' "$FUZZ_DIR")" "$(printf '%q' "$CRASHES_DIR")" "$(printf '%q' "$FUZZ_SUMMARY")" "$(printf '%q' "$FUZZ_TIMEOUT")"
+${JOB_TIMEOUT}	must	${FUZZ_SUMMARY}	bash $(printf '%q' "$WORKER") $(printf '%q' "$FUZZER_ARG") $(printf '%q' "$CHALLENGE_ABS") $(printf '%q' "$SEED_DIR") $(printf '%q' "$FUZZ_DIR") $(printf '%q' "$CRASHES_DIR") $(printf '%q' "$FUZZ_SUMMARY") $(printf '%q' "$FUZZ_TIMEOUT")
 EOF
 
 bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || true

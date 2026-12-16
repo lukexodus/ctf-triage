@@ -19,6 +19,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 mkdir -p "$LOOT_DIR"
 
@@ -66,7 +67,7 @@ fi
 # ── Pass 2: dangerous function detection via nm/objdump ──────────────────
 log_info "pwn_fmtstr.sh: Pass 2 — dangerous function imports"
 
-DANGEROUS_FUNCS="gets\|scanf\|strcpy\|strcat\|sprintf\|vsprintf\|printf\|fprintf\|snprintf"
+DANGEROUS_FUNCS="gets|scanf|strcpy|strcat|sprintf|vsprintf|printf|fprintf|snprintf"
 IMPORTS=""
 
 if command -v nm &>/dev/null; then
@@ -83,11 +84,11 @@ if [[ -n "$IMPORTS" ]]; then
     echo "" >> "$OUT"
     
     # Score each function
-    if echo "$IMPORTS" | grep -qi "gets$\|gets@"; then
+    if echo "$IMPORTS" | grep -qiE "(^|[^a-zA-Z0-9_])gets($|@|[[:space:]])"; then
         echo "  [!!] gets() — CRITICAL: unbounded stdin read, guaranteed buffer overflow" >> "$OUT"
         RISK_COUNT=$((RISK_COUNT + 2))
     fi
-    if echo "$IMPORTS" | grep -qi "printf\b" | grep -vqi "snprintf\|fprintf"; then
+    if echo "$IMPORTS" | grep -iE "(^|[^a-zA-Z0-9_])printf($|@|[[:space:]])" | grep -vqE "snprintf|fprintf"; then
         echo "  [!] printf() — potential format string if user input reaches format arg" >> "$OUT"
         RISK_COUNT=$((RISK_COUNT + 1))
     fi
@@ -131,8 +132,7 @@ axt @@ sym.imp.strcpy 2>/dev/null
         
         # Count call sites per function
         for func in printf sprintf fprintf gets scanf strcpy; do
-            count=$(echo "$R2_OUT" | grep -c "=== ${func} xrefs ===" 2>/dev/null || echo 0)
-            calls=$(echo "$R2_OUT" | sed -n "/=== ${func} xrefs ===/,/=== .* xrefs ===/p" | grep -c "CALL\|call" 2>/dev/null || echo 0)
+            calls=$(echo "$R2_OUT" | sed -n "/=== ${func} xrefs ===/,/=== .* xrefs ===/p" | grep -cE "CALL|call" 2>/dev/null || echo 0)
             if [[ "$calls" -gt 0 ]]; then
                 echo "  ${func}(): ${calls} call site(s)" >> "$OUT"
             fi
@@ -154,14 +154,16 @@ fi
 if command -v checksec &>/dev/null; then
     log_info "pwn_fmtstr.sh: Pass 4 — checksec mitigation check"
     echo "[*] Binary mitigations (checksec):" >> "$OUT"
-    set +e
-    checksec --file="$CHALLENGE" 2>&1 | sed 's/^/    /' >> "$OUT" || true
-    set -e
+    if checksec --help 2>&1 | grep -q -- "--file"; then
+        CHECKSEC_OUT=$(checksec --file="$CHALLENGE" 2>&1 || true)
+    else
+        CHECKSEC_OUT=$(checksec file "$CHALLENGE" 2>&1 || true)
+    fi
+    printf '%s\n' "$CHECKSEC_OUT" | sed 's/^/    /' >> "$OUT"
     echo "" >> "$OUT"
     
     # Check for specific mitigations relevant to fmtstr
-    CHECKSEC_OUT=$(checksec --file="$CHALLENGE" 2>&1 || true)
-    if echo "$CHECKSEC_OUT" | grep -qi "No RELRO\|Partial RELRO"; then
+    if echo "$CHECKSEC_OUT" | grep -qiE "No RELRO|Partial RELRO"; then
         echo "  [!] GOT is writable — format string %n can overwrite GOT entries" >> "$OUT"
         RISK_COUNT=$((RISK_COUNT + 1))
     fi

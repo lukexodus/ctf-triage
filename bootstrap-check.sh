@@ -78,6 +78,11 @@ declare -a MANIFEST=(
     "M|bin|jq|jq|pacman"
     "M|bin|python3|python|pacman"
     "M|bin|notify-send|libnotify|pacman"
+    "M|bin|timeout|coreutils|pacman"
+    "M|bin|tar|tar|pacman"
+    "S|bin|git|git|pacman"
+    "S|bin|nc|openbsd-netcat|pacman"
+    "S|bin|capinfos|wireshark-cli|pacman"
 
     "# Phase 2: Forensics"
     "M|bin|exiftool|perl-image-exiftool|pacman"
@@ -93,6 +98,10 @@ declare -a MANIFEST=(
     "S|bin|mmls|sleuthkit|pacman"
     "S|bin|fls|sleuthkit|pacman"
     "S|bin|vol|volatility3|pacman"
+    "X|bin|luks2john|john|pacman"
+    "X|bin|bitlocker2john|john|pacman"
+    "X|bin|truecrypt_volume2john|john|pacman"
+    "X|bin|veracrypt2john|john|pacman"
 
     "# Phase 3: Steganography"
     "M|gem|zsteg|zsteg|gem"
@@ -104,11 +113,20 @@ declare -a MANIFEST=(
 
     "# Phase 4: Cryptography"
     "S|bin|RsaCtfTool|rsactftool|pacman"
+    "S|bin|rsactftool|rsactftool|pacman"
     "S|bin|xortool|xortool|pacman"
     "S|bin|hash-identifier|hash-identifier|pacman"
     "S|bin|hashid|hashid|pacman"
     "S|bin|hashcat|hashcat|pacman"
     "S|bin|john|john|pacman"
+    "S|bin|zip2john|john|pacman"
+    "S|bin|rar2john|john|pacman"
+    "S|bin|7z2john|john|pacman"
+    "X|bin|7z2john.pl|john|pacman"
+    "S|bin|fcrackzip|fcrackzip|pacman"
+    "X|bin|hashpump|hashpump|pacman"
+    "X|bin|hash_extender|hash-extender|pacman"
+    "X|bin|padbuster|padbuster|pacman"
 
     "# Phase 5: Reverse Engineering"
     "M|bin|checksec|checksec|pacman"
@@ -118,18 +136,30 @@ declare -a MANIFEST=(
     "S|bin|strace|strace|pacman"
     "S|bin|ltrace|ltrace|pacman"
     "S|bin|ldd|glibc|pacman"
+    "S|bin|nm|binutils|pacman"
+    "S|bin|objdump|binutils|pacman"
+    "S|bin|readelf|binutils|pacman"
     "S|bin|afl-fuzz|afl++|pacman"
+    "X|bin|afl-qemu-trace|afl++|pacman"
     "S|bin|honggfuzz|honggfuzz|pacman"
 
     "# Phase 6: Binary Exploitation"
     "S|gem|one_gadget|one_gadget|gem"
     "S|bin|pwninit|pwninit|pacman"
+    "S|bin|patchelf|patchelf|pacman"
     "S|pip|pwntools|pwntools|pip"
     "S|pip|angr|angr|pip"
 
     "# Phase 7: Machine Exploitation"
     "S|bin|nmap|nmap|pacman"
     "S|bin|searchsploit|exploitdb|pacman"
+    "X|bin|enum4linux-ng|enum4linux-ng|pacman"
+    "X|bin|enum4linux|enum4linux|pacman"
+    "X|bin|smbclient|smbclient|pacman"
+    "X|bin|showmount|nfs-utils|pacman"
+    "X|bin|sshpass|sshpass|pacman"
+    "X|bin|mysql|mariadb-clients|pacman"
+    "X|bin|psql|postgresql-libs|pacman"
 
     "# Phase 8: Web Exploitation"
     "M|bin|whatweb|whatweb|pacman"
@@ -221,13 +251,23 @@ check_entry() {
     [[ -n "${SEEN_KEYS[$key]+x}" ]] && return
     SEEN_KEYS[$key]=1
 
-    local version="" present=false
+    local version="" present=false broken=false
 
     case "$ctype" in
         bin)
             if command -v "$tool" &>/dev/null; then
-                present=true
-                version=$( _version_for_bin "$tool" )
+                if [[ "$tool" == "rsactftool" || "$tool" == "RsaCtfTool" ]]; then
+                    if timeout 5 "$tool" --help </dev/null &>/dev/null; then
+                        present=true
+                        version=$( _version_for_bin "$tool" )
+                    else
+                        broken=true
+                        version="BROKEN (host wrapper)"
+                    fi
+                else
+                    present=true
+                    version=$( _version_for_bin "$tool" )
+                fi
             fi
             ;;
         gem)
@@ -277,6 +317,10 @@ check_entry() {
     if $present; then
         status="PRESENT"
         plain_line="[OK]  ${tier_label} | PRESENT | ${tool} | ${version:-(version unknown)} | ${pm}:${pkg}"
+    elif $broken; then
+        status="BROKEN"
+        plain_line="[!!]  ${tier_label} | BROKEN  | ${tool} | ${version} | ${pm}:${pkg}"
+        [[ "$tier" == "M" ]] && (( MISSING_MUST++ )) || true
     else
         status="MISSING"
         plain_line="[!!]  ${tier_label} | MISSING | ${tool} | - | ${pm}:${pkg}"

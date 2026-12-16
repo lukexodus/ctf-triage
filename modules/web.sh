@@ -19,45 +19,60 @@ LOOT_DIR="${2:?Usage: $0 <url> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
 
 mkdir -p "$LOOT_DIR"
+LOOT_DIR="$(realpath -- "$LOOT_DIR")"
+RUNNER_LOGS="${LOOT_DIR}/.runner_logs"
+mkdir -p "$RUNNER_LOGS"
+FOCUS="${CTF_FOCUS:-all}"
 
-log_info "web.sh: starting web triage on $URL"
+log_info "web.sh: starting web triage on $URL (focus=${FOCUS})"
 
-batch_exit=0
+JOBS1=$(mktemp)
+JOBS2=$(mktemp)
+trap 'rm -f "$JOBS1" "$JOBS2"' EXIT
 
-_run() {
-    local label="$1"
-    local priority="$2"
-    local script="$3"
-    local ec=0
-    bash "$script" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" || ec=$?
-    case "$ec" in
-        0|2) : ;;   # ok or skipped — continue
-        *)
-            log_error "web.sh: $label exited $ec"
-            [[ "$priority" == "must" ]] && batch_exit=1
-            ;;
-    esac
-    return 0
-}
+pass1_exit=2
+if [[ "$FOCUS" == "all" || "$FOCUS" == "fingerprint" ]]; then
+    printf '90\tmust\t%s/web_fingerprint.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/web_fingerprint.sh" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" > "$JOBS1"
+    pass1_exit=0
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS1" || pass1_exit=$?
+fi
 
-_run "TASK-WEB-001 fingerprint+headers" must  "${SCRIPT_DIR}/web_fingerprint.sh"
-# TASK-WEB-002..006 — dispatched individually, priority matches each
-# task's declared tier in docs/MASTER-TASKLIST.md Phase 8.
-_dispatch_optional() {
-    local label="$1" priority="$2" script="$3"
-    if [[ -x "$script" ]]; then
-        _run "$label" "$priority" "$script"
-    else
-        log_warn "web.sh: ${label} skipped — script not found or not executable: ${script}"
-        [[ "$priority" == "must" ]] && batch_exit=1
-    fi
-}
+: > "$JOBS2"
+if [[ "$FOCUS" == "all" || "$FOCUS" == "fuzz" ]]; then
+    printf '180\tmust\t%s/web_fuzz.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/web_fuzz.sh" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+if [[ "$FOCUS" == "all" || "$FOCUS" == "vuln" ]]; then
+    printf '180\tshould\t%s/web_vuln.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/web_vuln.sh" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+if [[ "$FOCUS" == "all" || "$FOCUS" == "hidden" ]]; then
+    printf '120\tmust\t%s/web_hidden.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/web_hidden.sh" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+if [[ "$FOCUS" == "all" || "$FOCUS" == "params" ]]; then
+    printf '90\tshould\t%s/web_params.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/web_params.sh" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
+if [[ "$FOCUS" == "all" || "$FOCUS" == "graphql" ]]; then
+    printf '60\tshould\t%s/web_graphql.log\tbash %q %q %q %q\n' \
+        "$RUNNER_LOGS" "${SCRIPT_DIR}/web_graphql.sh" "$URL" "$LOOT_DIR" "$FLAG_PREFIX" >> "$JOBS2"
+fi
 
-_dispatch_optional "TASK-WEB-002 content discovery" must "${SCRIPT_DIR}/web_fuzz.sh"
-_dispatch_optional "TASK-WEB-003 known-vuln scan" should "${SCRIPT_DIR}/web_vuln.sh"
-_dispatch_optional "TASK-WEB-004 source/config disclosure" must "${SCRIPT_DIR}/web_hidden.sh"
-_dispatch_optional "TASK-WEB-005 parameter report" should "${SCRIPT_DIR}/web_params.sh"
-_dispatch_optional "TASK-WEB-006 GraphQL introspection" should "${SCRIPT_DIR}/web_graphql.sh"
+pass2_exit=2
+if [[ -s "$JOBS2" ]]; then
+    pass2_exit=0
+    bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS2" || pass2_exit=$?
+fi
+
+if [[ "$pass1_exit" -eq 1 || "$pass2_exit" -eq 1 ]]; then
+    batch_exit=1
+elif [[ "$pass1_exit" -eq 0 || "$pass2_exit" -eq 0 ]]; then
+    batch_exit=0
+else
+    batch_exit=2
+fi
 
 log_info "web.sh: done — exit ${batch_exit}"
 exit "$batch_exit"

@@ -52,13 +52,33 @@ def main():
         sys.exit(2)
         
     try:
-        with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-            text = f.read()
+        with open(file_path, 'rb') as f:
+            raw = f.read(262144)
     except Exception:
         sys.exit(1)
-        
+
+    if not raw:
+        sys.exit(2)
+
+    # Reject binary/archive inputs (NUL bytes or <75% printable ASCII in first 8 KB)
+    sample = raw[:8192]
+    if b'\x00' in sample:
+        sys.exit(2)
+    printable = sum(1 for b in sample if (0x20 <= b <= 0x7E) or b in (9, 10, 13))
+    if printable / len(sample) < 0.75:
+        sys.exit(2)
+
+    text = raw.decode('utf-8', errors='ignore')
     params = extract_rsa_params(text)
-    
+
+    # Sanity bounds: real RSA moduli are >= 65536 (at least 5 digits) and e >= 3
+    if 'n' in params and params['n'] < 65536:
+        params.pop('n', None)
+    if 'e' in params and params['e'] < 3:
+        params.pop('e', None)
+    if 'n' not in params or 'e' not in params:
+        sys.exit(2)
+
     # Output bash eval-able string
     for k, v in params.items():
         print(f"RSA_{k.upper()}='{v}'")

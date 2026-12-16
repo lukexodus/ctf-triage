@@ -13,7 +13,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 CHAL_DIR="$(dirname "$CHALLENGE_ABS")"
 CHAL_BASENAME=$(basename "$CHALLENGE_ABS")
 
@@ -27,21 +27,19 @@ log_info "pwn_scaffold.sh: Generating pwntools scaffold (TASK-PWN-003)..."
 # 1. Determine target binary and libc/ld paths
 # Check if a patched version exists in extracted/
 BINARY_NAME="$CHAL_BASENAME"
-if ls "${EXTRACT_DIR}/${CHAL_BASENAME}_patched" 1>/dev/null 2>&1; then
+if [[ -f "${EXTRACT_DIR}/${CHAL_BASENAME}_patched" ]]; then
     BINARY_NAME="${CHAL_BASENAME}_patched"
 fi
 
 # Find libc in extracted/
 LIBC_NAME=""
-if ls "$EXTRACT_DIR"/libc*.so* 1>/dev/null 2>&1; then
-    LIBC_NAME=$(basename "$(ls "$EXTRACT_DIR"/libc*.so* | head -n 1)")
-fi
+LIBC_FOUND="$(find "$EXTRACT_DIR" -maxdepth 1 -type f -name 'libc*.so*' -print -quit 2>/dev/null || true)"
+[[ -n "$LIBC_FOUND" ]] && LIBC_NAME="$(basename -- "$LIBC_FOUND")"
 
 # Find ld in extracted/
 LD_NAME=""
-if ls "$EXTRACT_DIR"/ld-*.so* 1>/dev/null 2>&1; then
-    LD_NAME=$(basename "$(ls "$EXTRACT_DIR"/ld-*.so* | head -n 1)")
-fi
+LD_FOUND="$(find "$EXTRACT_DIR" -maxdepth 1 -type f -name 'ld-*.so*' -print -quit 2>/dev/null || true)"
+[[ -n "$LD_FOUND" ]] && LD_NAME="$(basename -- "$LD_FOUND")"
 
 # Ensure the unpatched/patched binary is present in extracted/
 if [[ ! -f "${EXTRACT_DIR}/${BINARY_NAME}" && -f "$CHALLENGE_ABS" ]]; then

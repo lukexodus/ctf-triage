@@ -40,8 +40,11 @@ if [[ -z "$HASHEXT_TOOL" ]]; then
 fi
 
 # ── Pattern detection ─────────────────────────────────────────────────────
-# Look for hash-like hex strings and data/message patterns in the challenge file
-CONTENT=$(cat "$CHALLENGE" 2>/dev/null || true)
+# Skip binary files early (avoid scanning ZIPs/PNGs/ELFs for hex runs)
+if [[ "$(file -b --mime-encoding -- "$CHALLENGE" 2>/dev/null || true)" == "binary" ]]; then
+    log_info "crypto_hashext.sh: binary input detected — skipping (exit 2)"
+    exit 2
+fi
 
 OUT="${LOOT_DIR}/hashext.out"
 {

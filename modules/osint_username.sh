@@ -30,29 +30,31 @@ if [[ ! -f "$CHALLENGE_ABS" ]] && [[ "$CHALLENGE" =~ ^[a-zA-Z0-9_-]+$ ]]; then
     USERNAMES+=("$CHALLENGE")
 else
     if [[ -f "$CHALLENGE_ABS" ]]; then
+        # Restrict extraction to text/JSON files only — never grep raw binary images/archives
+        local_mime=$(file -b --mime-type -- "$CHALLENGE_ABS" 2>/dev/null || true)
+        if [[ "$local_mime" != text/* && "$local_mime" != "application/json" ]]; then
+            log_info "osint_username.sh: binary/non-text input ($local_mime) — skipping username extraction (exit 2)."
+            exit 2
+        fi
         # Try to parse labels like "username: admin" or "user: admin"
         set +e
-        # use -a to force text processing in case of binary files containing text
-        EXTRACTED=$(grep -a -iE '\b(username|user|nick|handle|profile):\s*[a-zA-Z0-9_-]+' "$CHALLENGE_ABS" | awk -F: '{print $2}' | tr -d '[:space:]')
+        EXTRACTED=$(grep -iE '\b(username|user|nick|handle|profile):\s*[a-zA-Z0-9_-]+' "$CHALLENGE_ABS" | awk -F: '{print $2}' | tr -d '[:space:]')
         set -e
         if [[ -n "$EXTRACTED" ]]; then
             for u in $EXTRACTED; do
                 USERNAMES+=("$u")
             done
         else
-            # Fallback: look for generic word tokens that look like usernames, but ONLY if it's a text file
-            if file -b --mime-type "$CHALLENGE_ABS" | grep -q '^text/'; then
-                set +e
-                FALLBACKS=$(grep -oE '\b[a-zA-Z0-9_-]{3,20}\b' "$CHALLENGE_ABS" | sort -u)
-                set -e
-                for u in $FALLBACKS; do
-                    # Ignore common words
-                    if [[ "$u" =~ ^(the|and|for|file|flag|loot|test|user|username|target|host|port|challenge|path|hint)$ ]]; then
-                        continue
-                    fi
-                    USERNAMES+=("$u")
-                done
-            fi
+            set +e
+            FALLBACKS=$(grep -oE '\b[a-zA-Z0-9_-]{3,20}\b' "$CHALLENGE_ABS" | sort -u)
+            set -e
+            for u in $FALLBACKS; do
+                # Ignore common words
+                if [[ "$u" =~ ^(the|and|for|file|flag|loot|test|user|username|target|host|port|challenge|path|hint)$ ]]; then
+                    continue
+                fi
+                USERNAMES+=("$u")
+            done
         fi
     fi
 fi
@@ -83,8 +85,8 @@ for username in "${USERNAMES[@]}"; do
     SHERLOCK_TMP=$(mktemp)
     
     set +e
-    # Run sherlock with a strict timeout (5s) to avoid hanging, and print-found to keep output clean
-    sherlock --timeout 5 --print-found --no-color -o "$SHERLOCK_TMP" "$username" > /dev/null 2>&1
+    # Cap each sherlock invocation at 45s hard timeout in addition to per-site 5s timeout
+    timeout 45 sherlock --timeout 5 --print-found --no-color -o "$SHERLOCK_TMP" "$username" > /dev/null 2>&1
     SHERLOCK_STATUS=$?
     set -e
     

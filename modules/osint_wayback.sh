@@ -20,30 +20,35 @@ DOMAIN=""
 
 is_domain() {
     local val="$1"
+    local val_lc="${val,,}"
+    # Reject file extensions that look like TLDs
+    if [[ "$val_lc" =~ \.(jpg|jpeg|png|gif|bmp|zip|rar|7z|tar|gz|pcap|pcapng|py|sh|txt|pdf|out|log|json|so|elf|exe|bin|wav|mp4)$ ]]; then
+        return 1
+    fi
     # Simple regex for domain (at least one dot, not matching pure IPv4/IPv6 or local/invalid)
-    if [[ "$val" =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] && ! [[ "$val" =~ ^[0-9.]+$ ]] && [[ "$val" != "localhost" ]]; then
+    if [[ "$val" =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] && ! [[ "$val" =~ ^[0-9.]+$ ]] && [[ "$val_lc" != "localhost" ]]; then
         return 0
     fi
     return 1
 }
 
-# Try extracting from file contents if challenge is a file
+# Try extracting from file contents if challenge is a text file
 if [[ -f "$CHALLENGE" ]]; then
-    # Search file for domain-like strings
-    while read -r line; do
-        cleaned=$(echo "$line" | tr -d '\r\n[:space:]')
+    if [[ "$(file -b --mime-encoding -- "$CHALLENGE" 2>/dev/null || true)" == "binary" ]]; then
+        log_info "osint_wayback.sh: binary file input detected — skipping Wayback lookup (exit 2)."
+        exit 2
+    fi
+    # Search text file for domain-like strings (supporting defanged [.] notation)
+    while IFS= read -r line; do
+        cleaned=$(echo "$line" | sed 's/\[\.\]/./g' | tr -d '\r\n[:space:]')
         if is_domain "$cleaned"; then
             DOMAIN="$cleaned"
             break
         fi
     done < "$CHALLENGE"
-fi
-
-# Fallback: Parse domain from CHALLENGE string
-if [[ -z "$DOMAIN" ]]; then
-    # Strip protocol if present
+else
+    # Fallback: Parse domain from non-file CHALLENGE string
     tmp="${CHALLENGE#*://}"
-    # Strip path or port
     tmp="${tmp%%/*}"
     tmp="${tmp%%:*}"
     if is_domain "$tmp"; then

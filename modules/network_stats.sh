@@ -14,7 +14,7 @@ CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
 mkdir -p "$LOOT_DIR"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 
 TSHARK_OUT="${LOOT_DIR}/tshark_stats.out"
 
@@ -71,6 +71,44 @@ tshark -r "$CHALLENGE_ABS" -q -z conv,tcp 2>/dev/null >> "$TSHARK_OUT" || true
 # 4. UDP Conversation Stats
 echo -e "\n--- Top UDP Conversations ---" >> "$TSHARK_OUT"
 tshark -r "$CHALLENGE_ABS" -q -z conv,udp 2>/dev/null >> "$TSHARK_OUT" || true
+
+# 5. TCP Open Ports (SYN-ACK responses — surfaces port-scan/service-discovery results immediately)
+echo -e "\n--- Open TCP Ports (SYN-ACK) ---" >> "$TSHARK_OUT"
+SYNACK_PORTS=$(tshark -r "$CHALLENGE_ABS" -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e ip.src -e tcp.srcport 2>/dev/null \
+    | awk -F'\t' 'NF>=2 && $1!="" && $2!="" {print $1 ":" $2}' \
+    | sort -u -t: -k1,1 -k2,2n || true)
+if [[ -n "$SYNACK_PORTS" ]]; then
+    printf '%s\n' "$SYNACK_PORTS" | sed 's/^/  /' >> "$TSHARK_OUT"
+else
+    echo "  (No TCP SYN-ACK responses observed)" >> "$TSHARK_OUT"
+fi
+
+# 6. DNS Query & Subdomain Anomaly Summary (surfaces DNS exfiltration / DGA leads)
+DNS_OUT="${LOOT_DIR}/dns_queries.out"
+DNS_RAW=$(tshark -r "$CHALLENGE_ABS" -Y "dns.qry.name" -T fields -e dns.qry.name 2>/dev/null | grep -v '^$' || true)
+if [[ -n "$DNS_RAW" ]]; then
+    printf '%s\n' "$DNS_RAW" | sort -u > "$DNS_OUT"
+    echo -e "\n--- DNS Query & Subdomain Summary (full list: dns_queries.out) ---" >> "$TSHARK_OUT"
+    python3 - "$DNS_OUT" <<'PYEOF' >> "$TSHARK_OUT" 2>/dev/null || true
+import collections, pathlib, sys
+lines = [l.strip().lower() for l in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="ignore").splitlines() if l.strip()]
+print(f"  Unique queried names: {len(lines)}")
+base_counts = collections.Counter()
+for name in lines:
+    parts = [p for p in name.rstrip(".").split(".") if p]
+    if len(parts) >= 2:
+        base_counts[".".join(parts[-2:])] += 1
+if base_counts:
+    print("  Top base domains by unique subdomain count:")
+    for dom, cnt in base_counts.most_common(10):
+        print(f"    {cnt:5d}  {dom}")
+longest = sorted(lines, key=len, reverse=True)[:10]
+if longest:
+    print("  Longest queried names:")
+    for q in longest:
+        print(f"    ({len(q):3d}) {q[:120]}")
+PYEOF
+fi
 
 # Append full protocol hierarchy at the end
 echo -e "\n--- Full Protocol Hierarchy ---" >> "$TSHARK_OUT"

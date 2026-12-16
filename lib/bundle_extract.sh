@@ -32,11 +32,16 @@ ARCHIVE="${1:?Usage: $0 <archive> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: $0 <archive> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
 
+mkdir -p "$LOOT_DIR"
+ARCHIVE="$(realpath -- "$ARCHIVE")"
+LOOT_DIR="$(realpath -- "$LOOT_DIR")"
+
 MANIFEST="${LOOT_DIR}/bundle_manifest.out"
 EXTRACT_BASE="${LOOT_DIR}/extracted"
 IDENTIFY="${SCRIPT_DIR}/../modules/identify.sh"
+ZIP_PSEUDO="${SCRIPT_DIR}/zip_pseudo_check.py"
 
-mkdir -p "$LOOT_DIR" "$EXTRACT_BASE"
+mkdir -p "$EXTRACT_BASE"
 
 # ── 1. Archive detection — use `file` MIME, not filename extension ─────────
 # Extension is a hint; MIME from `file -b --mime-type` is the gate.
@@ -84,35 +89,93 @@ fi
 log_info "bundle_extract.sh: archive detected — $ARCHIVE"
 
 # ── 2. Extraction helper ───────────────────────────────────────────────────
-# Returns 0 on success, 1 on missing tool or extraction failure.
+# Returns 0 on success, 1 on missing tool, Zip Slip, or extraction failure.
+_check_archive_paths() {
+    local src="$1"
+    python3 - "$src" <<'PYEOF'
+import pathlib, sys, tarfile, zipfile
+
+src = sys.argv[1]
+def bad(name: str) -> bool:
+    norm = name.replace("\\", "/")
+    if norm.startswith("/") or norm.startswith(".."):
+        return True
+    parts = pathlib.PurePosixPath(norm).parts
+    return any(p == ".." for p in parts)
+
+try:
+    if zipfile.is_zipfile(src):
+        with zipfile.ZipFile(src) as zf:
+            for info in zf.infolist():
+                if bad(info.filename):
+                    print(f"[BLOCKED] Unsafe zip path: {info.filename}", file=sys.stderr)
+                    sys.exit(1)
+        sys.exit(0)
+except zipfile.BadZipFile:
+    pass
+
+try:
+    if tarfile.is_tarfile(src):
+        with tarfile.open(src, "r:*") as tf:
+            for m in tf.getmembers():
+                if bad(m.name) or ((m.issym() or m.islnk()) and bad(m.linkname)):
+                    print(f"[BLOCKED] Unsafe tar path: {m.name}", file=sys.stderr)
+                    sys.exit(1)
+        sys.exit(0)
+except tarfile.TarError:
+    pass
+
+sys.exit(0)
+PYEOF
+}
+
 _extract() {
     local src="$1"
     local dest="$2"
-    local mime
-    mime=$(file -b --mime-type "$src" 2>/dev/null || true)
+    local mime rc=0
+    mime=$(file -b --mime-type -- "$src" 2>/dev/null || true)
     mkdir -p "$dest"
 
-    local ext="${src,,}"
+    if ! _check_archive_paths "$src"; then
+        log_error "bundle_extract.sh: path-traversal (Zip Slip) blocked in $src"
+        printf '[BLOCKED] Path traversal (Zip Slip) detected in %s\n' "$src" >> "$MANIFEST"
+        return 1
+    fi
+
     case "$mime" in
         application/zip|application/x-zip*)
             if command -v unzip &>/dev/null; then
-                unzip -qo "$src" -d "$dest" 2>/dev/null
+                unzip -P "" -qo "$src" -d "$dest" </dev/null 2>/dev/null || rc=$?
+                if [[ "$rc" -ne 0 && -f "$ZIP_PSEUDO" ]]; then
+                    local pseudo_out=""
+                    local pseudo_rc=0
+                    pseudo_out=$(python3 "$ZIP_PSEUDO" "$src" "$dest" 2>&1) || pseudo_rc=$?
+                    if [[ "$pseudo_rc" -eq 0 ]]; then
+                        log_success "bundle_extract.sh: ZIP pseudo-encryption cleared in memory for $src"
+                        printf '\n%s\n' "$pseudo_out" >> "$MANIFEST"
+                        return 0
+                    fi
+                fi
+                return "$rc"
             else
                 log_warn "bundle_extract.sh: unzip not found; cannot extract $src"
                 return 1
             fi ;;
         application/x-rar|application/x-rar-compressed|application/vnd.rar)
             if command -v unrar &>/dev/null; then
-                unrar x -y "$src" "$dest/" &>/dev/null
+                unrar x -p- -y "$src" "$dest/" </dev/null &>/dev/null || rc=$?
+                return "$rc"
             elif command -v 7z &>/dev/null; then
-                7z x "$src" -o"$dest" -y &>/dev/null
+                7z x -p"" "$src" -o"$dest" -y </dev/null &>/dev/null || rc=$?
+                return "$rc"
             else
                 log_warn "bundle_extract.sh: unrar/7z not found; cannot extract $src"
                 return 1
             fi ;;
         application/x-7z-compressed)
             if command -v 7z &>/dev/null; then
-                7z x "$src" -o"$dest" -y &>/dev/null
+                7z x -p"" "$src" -o"$dest" -y </dev/null &>/dev/null || rc=$?
+                return "$rc"
             else
                 log_warn "bundle_extract.sh: 7z not found; cannot extract $src"
                 return 1
@@ -122,7 +185,8 @@ _extract() {
         application/octet-stream)
             # tar handles .tar, .tar.gz, .tar.bz2, .tar.xz auto-detected via -a / file
             if command -v tar &>/dev/null; then
-                tar -xf "$src" -C "$dest" 2>/dev/null
+                tar -xf "$src" -C "$dest" </dev/null 2>/dev/null || rc=$?
+                return "$rc"
             else
                 log_warn "bundle_extract.sh: tar not found; cannot extract $src"
                 return 1
@@ -130,13 +194,13 @@ _extract() {
         *)
             # Last resort: try 7z which handles most formats
             if command -v 7z &>/dev/null; then
-                7z x "$src" -o"$dest" -y &>/dev/null
+                7z x -p"" "$src" -o"$dest" -y </dev/null &>/dev/null || rc=$?
+                return "$rc"
             else
                 log_warn "bundle_extract.sh: no extraction tool available for mime=$mime ($src)"
                 return 1
             fi ;;
     esac
-    return 0
 }
 
 # ── 3. Identify-and-report helper ─────────────────────────────────────────
@@ -157,8 +221,11 @@ _identify_member() {
     } >> "$MANIFEST"
 
     if [[ -x "$IDENTIFY" ]]; then
-        # Run identify.sh; pipe its output into the manifest under this member's section
-        bash "$IDENTIFY" "$member" "$member_loot" "$FLAG_PREFIX" >> "$MANIFEST" 2>&1 || true
+        # Run identify.sh and append its generated identify.out into the manifest
+        bash "$IDENTIFY" "$member" "$member_loot" "$FLAG_PREFIX" >/dev/null 2>&1 || true
+        if [[ -s "${member_loot}/identify.out" ]]; then
+            cat "${member_loot}/identify.out" >> "$MANIFEST"
+        fi
     else
         printf '[identify.sh not found at %s — skipping]\n' "$IDENTIFY" >> "$MANIFEST"
     fi
@@ -184,13 +251,19 @@ _identify_member() {
 # Identify the archive itself first (AC: "plus the top-level archive's own identify.sh result")
 _identify_member "$ARCHIVE" "${LOOT_DIR}/archive_identify" "0 (top-level archive)"
 
+# Always propagate top-level identify.out to LOOT_DIR so downstream modules
+# (crypto_archive.sh, forensics_container.sh, stego_trailing.sh) never skip.
+if [[ -s "${LOOT_DIR}/archive_identify/identify.out" ]]; then
+    cp -f "${LOOT_DIR}/archive_identify/identify.out" "${LOOT_DIR}/identify.out"
+fi
+
 # Depth-1 extraction
 DEPTH1_DIR="${EXTRACT_BASE}/depth1"
 log_info "bundle_extract.sh: extracting depth-1 into $DEPTH1_DIR"
 
 if ! _extract "$ARCHIVE" "$DEPTH1_DIR"; then
-    log_error "bundle_extract.sh: extraction failed for $ARCHIVE"
-    printf '[ERROR] Extraction failed for %s\n' "$ARCHIVE" >> "$MANIFEST"
+    log_warn "bundle_extract.sh: extraction failed (possibly encrypted or unsafe) for $ARCHIVE"
+    printf '[ENCRYPTED / EXTRACTION FAILED] Could not extract %s without a password\n' "$ARCHIVE" >> "$MANIFEST"
     exit 1
 fi
 

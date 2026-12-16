@@ -16,7 +16,7 @@ source "${SCRIPT_DIR}/logging.sh"
 CHALLENGE_ABS="${1:?Usage: $0 <challenge_abs>}"
 
 log_info "rev_disasm_worker.sh: Extracting functions with radare2 (TASK-REV-002)..."
-FUNCS=$(r2 -qq -c 'aaa; afl' "$CHALLENGE_ABS" 2>/dev/null | awk '{print $4}' || true)
+FUNCS=$(r2 -qq -e scr.color=0 -c 'aaa; afl' "$CHALLENGE_ABS" 2>/dev/null | awk '{print $4}' || true)
 
 if [[ -z "$FUNCS" ]]; then
     log_warn "rev_disasm_worker.sh: No functions found. Binary may be stripped or unreadable."
@@ -49,19 +49,19 @@ R2_SCRIPT=$(mktemp)
 echo "aaa" > "$R2_SCRIPT"
 
 for f in "${HIGH_PRIORITY[@]}"; do
-    echo "?e >>> Function: $f" >> "$R2_SCRIPT"
+    printf "'?e >>> Function: %s\n" "$f" >> "$R2_SCRIPT"
     echo "pdf @ $f" >> "$R2_SCRIPT"
     echo "?e " >> "$R2_SCRIPT"
 done
 
 for f in "${OTHER_FUNCS[@]}"; do
-    echo "?e >>> Function: $f" >> "$R2_SCRIPT"
+    printf "'?e >>> Function: %s\n" "$f" >> "$R2_SCRIPT"
     echo "pdf @ $f" >> "$R2_SCRIPT"
     echo "?e " >> "$R2_SCRIPT"
 done
 
 log_info "rev_disasm_worker.sh: Dumping disassembly..."
-r2 -qq -i "$R2_SCRIPT" "$CHALLENGE_ABS" 2>/dev/null || true
+r2 -qq -e scr.color=0 -i "$R2_SCRIPT" "$CHALLENGE_ABS" 2>/dev/null || true
 rm -f "$R2_SCRIPT"
 
 log_success "rev_disasm_worker.sh: Disassembly complete."

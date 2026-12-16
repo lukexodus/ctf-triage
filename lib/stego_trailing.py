@@ -18,17 +18,33 @@ def parse_binwalk_out(binwalk_out_path):
         content = f.read()
         
     raw_lines = content.splitlines()
+    # If reading identify.out, slice strictly to the [binwalk — signature scan] section
+    if "[binwalk — signature scan]" in content:
+        section_lines = []
+        in_sec = False
+        for line in raw_lines:
+            if "[binwalk — signature scan]" in line:
+                in_sec = True
+                continue
+            if in_sec and (line.startswith("━━━") or line.startswith("[binwalk — entropy]")):
+                break
+            if in_sec:
+                section_lines.append(line)
+        raw_lines = section_lines
+
     entries = []
     current_entry = None
     in_table = False
-    
+
     for line in raw_lines:
         if "---" in line:
             in_table = True
             continue
         if not in_table:
             continue
-            
+        if line.startswith("━━━") or line.startswith("["):
+            break
+
         # Match start of a row: DECIMAL   HEXADECIMAL   DESCRIPTION
         m = re.match(r'^\s*(\d+)\s+(0x[0-9a-fA-F]+)\s+(.*)', line)
         if m:
@@ -41,7 +57,7 @@ def parse_binwalk_out(binwalk_out_path):
             }
         else:
             # Continuation of description
-            if current_entry and line.strip() and not line.startswith("Analyzed") and not "---" in line:
+            if current_entry and line.strip() and not line.startswith("Analyzed") and "---" not in line:
                 current_entry["description"] += " " + line.strip()
                 
     if current_entry:
@@ -143,7 +159,12 @@ def main():
     challenge_path = sys.argv[1]
     binwalk_out_path = sys.argv[2]
     output_path = sys.argv[3]
-    flag_format = sys.argv[4] if len(sys.argv) > 4 else r"flag\{.*?\}"
+    raw_prefix = sys.argv[4] if len(sys.argv) > 4 else ""
+    if raw_prefix:
+        # Per CONTRACT.md §2, $3 is a literal prefix (e.g. "H4G{"), not a regex
+        flag_pattern = re.compile(re.escape(raw_prefix) + r'[^\s\x00-\x1f]*', re.IGNORECASE)
+    else:
+        flag_pattern = re.compile(r'flag\{.*?\}', re.IGNORECASE)
     
     if not os.path.exists(challenge_path):
         print(f"Error: Challenge file {challenge_path} not found.")
@@ -221,7 +242,7 @@ def main():
                         for s in strings:
                             outf.write(f"  {s.strip()}\n")
                             # Check for flag match
-                            if re.search(flag_format, s, re.IGNORECASE):
+                            if flag_pattern.search(s):
                                 outf.write(f"  🚩 FLAG CANDIDATE FOUND: {s.strip()}\n")
                     outf.write("\n")
                     
@@ -242,7 +263,7 @@ def main():
                 outf.write("Printable strings in Trailing Data:\n")
                 for s in strings:
                     outf.write(f"  {s.strip()}\n")
-                    if re.search(flag_format, s, re.IGNORECASE):
+                    if flag_pattern.search(s):
                         outf.write(f"  🚩 FLAG CANDIDATE FOUND: {s.strip()}\n")
             outf.write("\n")
             

@@ -17,6 +17,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: crypto_archive.sh <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: crypto_archive.sh <challenge> <loot_dir>}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 IDENTIFY_OUT="${LOOT_DIR}/identify.out"
 CRACK_OUT="${LOOT_DIR}/archive_crack.out"
@@ -25,25 +26,34 @@ source "${SCRIPT_DIR}/../lib/wordlist_config.sh"
 if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     exit 2
 fi
-
-if [[ ! -f "$IDENTIFY_OUT" ]]; then
-    log_warn "crypto_archive.sh: missing identify.out, run TASK-CORE-002 first"
-    exit 2
-fi
+CHALLENGE="$(realpath -- "$CHALLENGE")"
 
 ARCHIVE_TYPE="none"
-if grep -iqE "Zip archive|application/zip|application/x-zip" "$IDENTIFY_OUT"; then
-    ARCHIVE_TYPE="zip"
-elif grep -iqE "RAR archive|application/x-rar" "$IDENTIFY_OUT"; then
-    ARCHIVE_TYPE="rar"
-elif grep -iqE "7-zip archive|application/x-7z" "$IDENTIFY_OUT"; then
-    ARCHIVE_TYPE="7z"
+if [[ -f "$IDENTIFY_OUT" ]]; then
+    if grep -iqE "Zip archive|application/zip|application/x-zip" "$IDENTIFY_OUT"; then
+        ARCHIVE_TYPE="zip"
+    elif grep -iqE "RAR archive|application/x-rar" "$IDENTIFY_OUT"; then
+        ARCHIVE_TYPE="rar"
+    elif grep -iqE "7-zip archive|application/x-7z" "$IDENTIFY_OUT"; then
+        ARCHIVE_TYPE="7z"
+    fi
+else
+    # Fallback to direct file/MIME inspection when identify.out is absent
+    _probe="$(file -b -- "$CHALLENGE" 2>/dev/null || true) $(file -b --mime-type -- "$CHALLENGE" 2>/dev/null || true)"
+    if echo "$_probe" | grep -iqE "Zip archive|application/zip|application/x-zip"; then
+        ARCHIVE_TYPE="zip"
+    elif echo "$_probe" | grep -iqE "RAR archive|application/x-rar"; then
+        ARCHIVE_TYPE="rar"
+    elif echo "$_probe" | grep -iqE "7-zip archive|application/x-7z"; then
+        ARCHIVE_TYPE="7z"
+    fi
 fi
 
 if [[ "$ARCHIVE_TYPE" == "none" ]]; then
     exit 2
 fi
 
+mkdir -p "$LOOT_DIR"
 log_info "crypto_archive.sh: archive format detected (${ARCHIVE_TYPE})"
 HASH_FILE="${LOOT_DIR}/archive_hash.txt"
 HAS_CRACK_PATH=0
@@ -64,17 +74,45 @@ if [[ ! -f "$WORDLIST" ]]; then
     echo "[!] Wordlist missing. Cannot attempt cracking." >> "$CRACK_OUT"
     exit 2
 fi
+WORDLIST="$(realpath -- "$WORDLIST")"
+
+fc_tmp=""
+trap '[[ -n "${fc_tmp:-}" ]] && rm -rf "$fc_tmp"' EXIT
 
 case "$ARCHIVE_TYPE" in
     zip)
-        # Try fcrackzip first for legacy ZipCrypto speed (as requested by spec)
+        # First check for ZIP pseudo-encryption (fake bit 0x0001 with Store/Deflate)
+        ZIP_PSEUDO="${SCRIPT_DIR}/../lib/zip_pseudo_check.py"
+        if [[ -f "$ZIP_PSEUDO" ]]; then
+            pseudo_dest="${LOOT_DIR}/extracted/pseudo_zip"
+            pseudo_ec=0
+            pseudo_out=$(python3 "$ZIP_PSEUDO" "$CHALLENGE" "$pseudo_dest" 2>&1) || pseudo_ec=$?
+            if [[ "$pseudo_ec" -eq 0 ]]; then
+                echo "--- ZIP Pseudo-Encryption Check ---" >> "$CRACK_OUT"
+                printf '%s\n' "$pseudo_out" >> "$CRACK_OUT"
+                log_success "crypto_archive.sh: ZIP pseudo-encryption detected & extracted to ${pseudo_dest}!"
+                exit 0
+            fi
+        fi
+
+        # Try fcrackzip first for legacy ZipCrypto speed (as requested by spec).
+        # Run in a short-path symlink sandbox because upstream fcrackzip 1.0 copies
+        # -p optarg into a fixed 41-byte buffer (SIGABRT) and passes the archive name
+        # unquoted to system("unzip -qqtP \"%s\" %s").
         if command -v fcrackzip &>/dev/null; then
             log_info "crypto_archive.sh: attempting fcrackzip for fast legacy zip cracking..."
             echo "--- Using fcrackzip ---" >> "$CRACK_OUT"
             ec=0
-            timeout "$CRACK_TIMEOUT" fcrackzip -u -D -p "$WORDLIST" "$CHALLENGE" >> "$CRACK_OUT" 2>&1 || ec=$?
+            fc_tmp="$(mktemp -d)"
+            ln -s "$WORDLIST" "${fc_tmp}/wl"
+            ln -s "$CHALLENGE" "${fc_tmp}/t.zip"
+            ( cd "$fc_tmp" && timeout "$CRACK_TIMEOUT" fcrackzip -u -D -p wl t.zip ) >> "$CRACK_OUT" 2>&1 || ec=$?
+            rm -rf "$fc_tmp"
+            fc_tmp=""
             if [[ "$ec" -eq 124 ]]; then
                 echo "[runner] TIMED OUT after ${CRACK_TIMEOUT}s" >> "$CRACK_OUT"
+            elif [[ "$ec" -ge 128 ]]; then
+                log_warn "crypto_archive.sh: fcrackzip terminated by signal $((ec - 128)) (exit ${ec})"
             fi
             
             # If fcrackzip found the password, it says "PASSWORD FOUND!!!!: pw == "

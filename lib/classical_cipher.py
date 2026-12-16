@@ -249,15 +249,30 @@ def main():
     output_file = sys.argv[2]
     
     try:
-        with open(input_file, 'r', encoding='utf-8', errors='ignore') as f:
-            text = f.read().strip()
+        with open(input_file, 'rb') as f:
+            raw = f.read(65536)
     except Exception as e:
         print(f"Error reading input: {e}")
         sys.exit(1)
-        
+
+    if not raw:
+        print("Input file is empty.")
+        sys.exit(2)
+
+    # Guard against binary/archive/compressed inputs (e.g. ZIP/PNG/ELF)
+    sample = raw[:8192]
+    if b'\x00' in sample:
+        print("classical_cipher.py: binary input detected (NUL bytes) — skipping.")
+        sys.exit(2)
+    printable_count = sum(1 for b in sample if (0x20 <= b <= 0x7E) or b in (9, 10, 13))
+    if printable_count / len(sample) < 0.70:
+        print("classical_cipher.py: non-text input detected (<70% printable ASCII) — skipping.")
+        sys.exit(2)
+
+    text = raw.decode('utf-8', errors='ignore').strip()
     if not text:
         print("Input file is empty.")
-        sys.exit(0)
+        sys.exit(2)
         
     with open(output_file, 'w', encoding='utf-8') as out:
         out.write("=== TASK-CRYPTO-002: Classical Cipher Sweep ===\n")
@@ -288,12 +303,21 @@ def main():
             
         # 3. Simple Substitution
         out.write("--- Simple Substitution (Top 3 Hill-Climbing Results) ---\n")
-        # Cap text length for substitution to save time, 500 chars is plenty for frequencies
-        sub_text = text[:1000]
-        sub_res = simple_substitution_crack(sub_text, iterations=5000, restarts=5, top_n=3)
-        for score, desc, ptext in sub_res:
-            out.write(f"Score: {score:.3f} | {desc}\n")
-            out.write(f"{ptext}\n\n")
+        # Cap text length for substitution triage speed; skip if too short or already readable plaintext
+        sub_text = text[:400]
+        alpha_count = sum(1 for c in sub_text if c.isalpha())
+        shift0_readable = bool(
+            caesar_res and caesar_res[0][1] == "Caesar (Shift 0)" and caesar_res[0][0] >= 1.55
+        )
+        if alpha_count < 50:
+            out.write(f"(Skipped: only {alpha_count} alphabetic characters — insufficient for frequency hill-climbing.)\n\n")
+        elif shift0_readable:
+            out.write("(Skipped: input already scores as readable English/plaintext at Shift 0.)\n\n")
+        else:
+            sub_res = simple_substitution_crack(sub_text, iterations=1200, restarts=3, top_n=3)
+            for score, desc, ptext in sub_res:
+                out.write(f"Score: {score:.3f} | {desc}\n")
+                out.write(f"{ptext}\n\n")
             
         out.write("--- Note ---\n")
         out.write("Polyalphabetic ciphers beyond Vigenère (e.g., Playfair, Hill) are NOT attempted by this triage sweep.\n")

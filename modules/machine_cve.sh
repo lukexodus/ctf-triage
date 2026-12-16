@@ -12,6 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../lib/logging.sh"
 
 TARGET="${1:?Usage: $0 <target> <loot_dir>}"
+: "$TARGET"
 LOOT_DIR="${2:?Usage: $0 <target> <loot_dir>}"
 
 NMAP_OUT="${LOOT_DIR}/nmap.out"
@@ -37,7 +38,7 @@ found_cve=0
 # Extract lines from nmap.out that look like open ports with version info
 # Format: PORT/tcp open SERVICE VERSION
 # Example: 22/tcp open ssh OpenSSH 8.2p1 Ubuntu 4ubuntu0.11
-while read -r port state service desc; do
+while read -r port _ service desc; do
     if [[ -z "${desc:-}" ]]; then continue; fi
     
     # Strip everything in parentheses (OS guesses, etc.)

@@ -27,12 +27,18 @@ fi
 
 mkdir -p "$LOOT_DIR"
 
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 source "${SCRIPT_DIR}/../lib/wordlist_config.sh"
+
+# Reject binary/archive files early (avoid feeding ZIPs/PNGs/ELFs into hashid/john)
+MIME_ENC=$(file -b --mime-encoding -- "$CHALLENGE_ABS" 2>/dev/null || true)
+if [[ "$MIME_ENC" == "binary" ]]; then
+    log_info "crypto_hash.sh: binary input detected — skipping hash/JWT pass (exit 2)"
+    exit 2
+fi
 
 JWT_OUT="${LOOT_DIR}/jwt_check.out"
 HASHID_OUT="${LOOT_DIR}/hash_id.out"
-HASHCAT_OUT="${LOOT_DIR}/hashcat.out"  # We use John, but write to a generically named out file or john.out
 
 # Check if JWT
 # Read up to first 5000 chars to avoid memory issues on huge files
@@ -50,6 +56,13 @@ if [[ "$CONTENT" =~ ^eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$ ]]; then
         log_warn "crypto_hash.sh: JWT checks failed (exit $JWT_EXIT)."
         exit 1
     fi
+fi
+
+# Require at least one hash-like pattern before running hashid/john
+# (32/40/64/128-char hex, modular crypt $1$/$2a$/$5$/$6$/$y$, or user:hash lines)
+if ! grep -qE '(^|[^0-9a-fA-F])[0-9a-fA-F]{32}([^0-9a-fA-F]|$)|(^|[^0-9a-fA-F])[0-9a-fA-F]{40}([^0-9a-fA-F]|$)|(^|[^0-9a-fA-F])[0-9a-fA-F]{64}([^0-9a-fA-F]|$)|(^|[^0-9a-fA-F])[0-9a-fA-F]{128}([^0-9a-fA-F]|$)|\$(1|2[abxy]|5|6|y|apr1)\$|\$[a-z0-9]+\$' "$CHALLENGE_ABS" 2>/dev/null; then
+    log_info "crypto_hash.sh: no hash-like patterns detected in text input — skipping (exit 2)"
+    exit 2
 fi
 
 # Otherwise, treat as hash
@@ -70,7 +83,6 @@ if command -v john &> /dev/null; then
     
     set +e
     timeout "$CRACK_TIMEOUT" john --wordlist="$WORDLIST" --pot="$POT_FILE" "$CHALLENGE_ABS" > "$JOHN_OUT" 2>&1
-    JOHN_EXIT=$?
     
     echo -e "\n=== Cracked Passwords ===" >> "$JOHN_OUT"
     john --show --pot="$POT_FILE" "$CHALLENGE_ABS" >> "$JOHN_OUT" 2>&1

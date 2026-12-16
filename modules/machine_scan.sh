@@ -29,6 +29,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 TARGET="${1:?Usage: $0 <host_or_host:port> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: $0 <host_or_host:port> <loot_dir> [flag_prefix]}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 NMAP_OUT="${LOOT_DIR}/nmap.out"
 NMAP_STDERR_OUT="${LOOT_DIR}/nmap_stderr.out"

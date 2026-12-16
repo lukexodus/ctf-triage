@@ -1,0 +1,756 @@
+"""
+tests/test_content_and_adversarial.py
+
+Content-asserting ground-truth tests AND adversarial/lifecycle fault-injection tests.
+Every test runs from an isolated temporary CWD and asserts:
+  - Zero files leaked into caller CWD.
+  - Planted ground-truth flags/leads are actually extracted, decoded, and caught.
+  - Hostile filenames, Zip Slip, corrupted files, missing optional tools,
+    sentinel resume/--force, and timeout/SIGINT process-tree cleanup all behave safely.
+"""
+
+import base64
+import gzip
+import os
+import pathlib
+import shutil
+import signal
+import struct
+import subprocess
+import time
+import zipfile
+
+import pytest
+from PIL import Image, PngImagePlugin
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _setup_flaghunt_root(base: pathlib.Path, pattern: str = r"H4G\{[^}]+\}") -> pathlib.Path:
+    fh_root = base / "fh_root"
+    (fh_root / "config").mkdir(parents=True, exist_ok=True)
+    (fh_root / "config" / "flag_formats.txt").write_text(pattern + "\n", encoding="utf-8")
+    return fh_root
+
+
+def _run_flaghunt_once(loot: pathlib.Path, fh_root: pathlib.Path, cwd: pathlib.Path, prefix: str = "H4G{") -> str:
+    res = subprocess.run(
+        [
+            "bash",
+            str(REPO / "lib/flaghunt.sh"),
+            "--loot",
+            str(loot),
+            "--root",
+            str(fh_root),
+            "--flag-prefix",
+            prefix,
+            "--once",
+        ],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0, f"flaghunt failed: {res.stderr}"
+    flog = fh_root / "flags-found.log"
+    return flog.read_text(encoding="utf-8") if flog.exists() else ""
+
+
+def _build_synthetic_pcap(path: pathlib.Path, icmp_chunks: list[bytes], synack_port: int, dns_name: str) -> None:
+    """Build a minimal valid PCAP (Ethernet/IPv4) with ICMP echo chunks, a TCP SYN-ACK, and a DNS query."""
+
+    def ip_checksum(hdr: bytes) -> int:
+        if len(hdr) % 2:
+            hdr += b"\x00"
+        s = sum(struct.unpack(f"!{len(hdr)//2}H", hdr))
+        while s >> 16:
+            s = (s & 0xFFFF) + (s >> 16)
+        return (~s) & 0xFFFF
+
+    def wrap_eth_ip(proto: int, src: bytes, dst: bytes, payload: bytes) -> bytes:
+        eth = b"\x00\x11\x22\x33\x44\x55" + b"\x66\x77\x88\x99\xaa\xbb" + b"\x08\x00"
+        total_len = 20 + len(payload)
+        ip_no_ck = struct.pack("!BBHHHBBH4s4s", 0x45, 0, total_len, 1, 0, 64, proto, 0, src, dst)
+        ck = ip_checksum(ip_no_ck)
+        ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, total_len, 1, 0, 64, proto, ck, src, dst)
+        return eth + ip + payload
+
+    packets: list[bytes] = []
+    src_ip = bytes([10, 0, 0, 1])
+    dst_ip = bytes([10, 0, 0, 2])
+
+    # 1. ICMP Echo Request (type=8, code=0) packets carrying flag chunks
+    for seq, chunk in enumerate(icmp_chunks, 1):
+        icmp_no_ck = struct.pack("!BBHHH", 8, 0, 0, 0x1337, seq) + chunk
+        ck = ip_checksum(icmp_no_ck)
+        icmp = struct.pack("!BBHHH", 8, 0, ck, 0x1337, seq) + chunk
+        packets.append(wrap_eth_ip(1, src_ip, dst_ip, icmp))
+
+    # 2. TCP SYN-ACK from 10.0.0.2:synack_port -> 10.0.0.1:54321
+    tcp = struct.pack("!HHIIBBHHH", synack_port, 54321, 1000, 2000, 0x50, 0x12, 65535, 0, 0)
+    packets.append(wrap_eth_ip(6, dst_ip, src_ip, tcp))
+
+    # 3. UDP DNS query for dns_name
+    qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in dns_name.split(".")) + b"\x00"
+    dns = struct.pack("!HHHHHH", 0xABCD, 0x0100, 1, 0, 0, 0) + qname + struct.pack("!HH", 1, 1)
+    udp = struct.pack("!HHHH", 55555, 53, 8 + len(dns), 0) + dns
+    packets.append(wrap_eth_ip(17, src_ip, dst_ip, udp))
+
+    with open(path, "wb") as fh:
+        # Global PCAP header (little-endian, Ethernet linktype=1)
+        fh.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        for idx, pkt in enumerate(packets, 1):
+            fh.write(struct.pack("<IIII", 1700000000 + idx, 0, len(pkt), len(pkt)))
+            fh.write(pkt)
+
+
+# ── Content-Asserting Ground-Truth Tests ──────────────────────────────────────
+
+
+def test_identify_clean_cwd_and_outputs(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    img_path = tmp_path / "sample.png"
+    Image.new("RGB", (32, 32), color="red").save(img_path)
+
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/identify.sh"), str(img_path), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert list(cwd.iterdir()) == [], f"identify.sh leaked files into CWD: {list(cwd.iterdir())}"
+    assert (loot / "identify.out").is_file()
+    assert (loot / "binwalk_entropy.png").is_file()
+    assert "PNG image" in (loot / "identify.out").read_text(encoding="utf-8")
+
+
+def test_stego_comment_and_trailing_first_run(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    fh_root = _setup_flaghunt_root(tmp_path)
+
+    img_path = tmp_path / "planted.png"
+    meta = PngImagePlugin.PngInfo()
+    meta.add_text("Comment", "H4G{comment_flag_ok}")
+    Image.new("RGB", (32, 32), color="blue").save(img_path, pnginfo=meta)
+    # Append trailing flag after PNG IEND
+    with open(img_path, "ab") as fh:
+        fh.write(b"\nH4G{trailing_flag_ok}\n")
+
+    # Run identify.sh then stego.sh (WITHOUT running forensics.sh first!)
+    r_id = subprocess.run(
+        ["bash", str(REPO / "modules/identify.sh"), str(img_path), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert r_id.returncode == 0
+    r_st = subprocess.run(
+        ["bash", str(REPO / "modules/stego.sh"), str(img_path), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert r_st.returncode == 0, r_st.stderr
+    assert list(cwd.iterdir()) == []
+
+    zsteg_txt = (loot / "zsteg.out").read_text(encoding="utf-8")
+    assert "H4G{comment_flag_ok}" in zsteg_txt
+    assert "\r" not in zsteg_txt
+
+    trailing_txt = (loot / "trailing_data.out").read_text(encoding="utf-8")
+    assert "H4G{trailing_flag_ok}" in trailing_txt
+
+    flags_log = _run_flaghunt_once(loot, fh_root, cwd)
+    assert "H4G{comment_flag_ok}" in flags_log
+    assert "H4G{trailing_flag_ok}" in flags_log
+
+
+@pytest.mark.skipif(shutil.which("steghide") is None, reason="steghide not installed")
+def test_stego_steghide_empty_passphrase(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    jpg = tmp_path / "cover.jpg"
+    secret = tmp_path / "secret.txt"
+    # Noisy 256x256 image ensures sufficient JPEG DCT coefficient capacity for steghide
+    img = Image.frombytes("RGB", (256, 256), os.urandom(256 * 256 * 3))
+    img.save(jpg, format="JPEG", quality=95)
+    secret.write_text("H4G{empty_pass_steghide}\n", encoding="utf-8")
+
+    emb = subprocess.run(
+        ["steghide", "embed", "-cf", str(jpg), "-ef", str(secret), "-p", "", "-q"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert emb.returncode == 0, emb.stderr
+
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/stego_steghide.sh"), str(jpg), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0
+    assert "H4G{empty_pass_steghide}" in (loot / "stegseek.out").read_text(encoding="utf-8")
+    assert list(cwd.iterdir()) == []
+
+
+def test_crypto_nested_decode_and_flaghunt(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    fh_root = _setup_flaghunt_root(tmp_path)
+
+    payload = base64.b64encode(gzip.compress(b"H4G{nested_b64_gz_ok}").hex().encode("ascii"))
+    ch = tmp_path / "nested.txt"
+    ch.write_bytes(payload)
+
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/crypto.sh"), str(ch), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "H4G{nested_b64_gz_ok}" in (loot / "decode_chain.out").read_text(encoding="utf-8")
+    flags_log = _run_flaghunt_once(loot, fh_root, cwd)
+    assert "H4G{nested_b64_gz_ok}" in flags_log
+    assert list(cwd.iterdir()) == []
+
+
+def test_crypto_base64_xor_sweep(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    plaintext = b"H4G{b64_xor_sweep_ok}"
+    xored = bytes(b ^ 0x5A for b in plaintext)
+    ch = tmp_path / "b64xor.txt"
+    ch.write_text(base64.b64encode(xored).decode("ascii") + "\n", encoding="utf-8")
+
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/crypto.sh"), str(ch), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    xor_out = (loot / "xor_sweep_fallback.out").read_text(encoding="utf-8")
+    assert "H4G{b64_xor_sweep_ok}" in xor_out
+    assert list(cwd.iterdir()) == []
+
+
+def test_pseudo_encrypted_zip_in_memory_recovery(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    fh_root = _setup_flaghunt_root(tmp_path)
+
+    zp = tmp_path / "pseudo.zip"
+    with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("flag.txt", "H4G{pseudo_zip_cleared_ok}\n")
+
+    # Set fake encryption bit (0x0001) in both LFH (+6) and CDH (+8)
+    raw = bytearray(zp.read_bytes())
+    lfh = raw.find(b"PK\x03\x04")
+    cdh = raw.find(b"PK\x01\x02")
+    assert lfh != -1 and cdh != -1
+    raw[lfh + 6] |= 0x01
+    raw[cdh + 8] |= 0x01
+    zp.write_bytes(bytes(raw))
+    orig_bytes = zp.read_bytes()
+
+    res = subprocess.run(
+        ["bash", str(REPO / "lib/bundle_extract.sh"), str(zp), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    # Original ZIP must NEVER be mutated
+    assert zp.read_bytes() == orig_bytes
+    assert (loot / "identify.out").is_file()
+    flags_log = _run_flaghunt_once(loot, fh_root, cwd)
+    assert "H4G{pseudo_zip_cleared_ok}" in flags_log
+    assert list(cwd.iterdir()) == []
+
+
+def test_real_encrypted_zip_fast_no_bloat(tmp_path: pathlib.Path) -> None:
+    """Synthetic AES-256 encrypted ZIP: bundle fails fast, identify.out exists, crypto runs cleanly without bogus RSA/classical output."""
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    build_dir = tmp_path / "build"
+    cwd.mkdir()
+    build_dir.mkdir()
+
+    secret_payload = build_dir / "secret.txt"
+    secret_payload.write_text("H4G{aes_zip_unbreakable_test}\n", encoding="utf-8")
+    final_zip = tmp_path / "encrypted_aes.zip"
+    zres = subprocess.run(
+        ["7z", "a", "-tzip", "-mem=AES256", "-pUnCrAcKaBlE_N0tInW0rdl1st", str(final_zip), "secret.txt"],
+        cwd=build_dir,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert zres.returncode == 0, zres.stderr
+
+    b_res = subprocess.run(
+        ["bash", str(REPO / "lib/bundle_extract.sh"), str(final_zip), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert b_res.returncode != 0, "Encrypted ZIP must not silently exit 0"
+    assert (loot / "identify.out").is_file(), "Top-level identify.out must still exist"
+
+    env = os.environ.copy()
+    env["CTF_DEEP_CRACK"] = "0"
+    c_res = subprocess.run(
+        ["bash", str(REPO / "modules/crypto.sh"), str(final_zip), str(loot), "H4G{"],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    assert c_res.returncode == 0
+    assert (loot / "archive_crack.out").is_file()
+    assert not (loot / "classical_cipher.out").exists()
+    assert not (loot / "factordb.out").exists()
+    assert list(cwd.iterdir()) == []
+
+
+def test_network_icmp_synack_dns_recovery(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    fh_root = _setup_flaghunt_root(tmp_path)
+
+    pcap = tmp_path / "synth.pcap"
+    _build_synthetic_pcap(
+        pcap,
+        icmp_chunks=[b"H4G{icmp_", b"tunnel_", b"rebuilt_ok}"],
+        synack_port=8443,
+        dns_name="exfil-chunk1.c2-example.test",
+    )
+
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/network.sh"), str(pcap), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "H4G{icmp_tunnel_rebuilt_ok}" in (loot / "icmp_payloads.out").read_text(encoding="utf-8")
+    assert "10.0.0.2:8443" in (loot / "tshark_stats.out").read_text(encoding="utf-8")
+    assert "exfil-chunk1.c2-example.test" in (loot / "dns_queries.out").read_text(encoding="utf-8")
+
+    flags_log = _run_flaghunt_once(loot, fh_root, cwd)
+    assert "H4G{icmp_tunnel_rebuilt_ok}" in flags_log
+    assert list(cwd.iterdir()) == []
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not installed")
+def test_rev_pwn_fmtstr_and_lead_score_wiring(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+
+    src = tmp_path / "vuln.c"
+    elf = tmp_path / "vuln"
+    src.write_text(
+        '#include <stdio.h>\n'
+        '#include <string.h>\n'
+        'void win(void) { puts("H4G{pwn_win_fn}"); }\n'
+        'int main(int argc, char **argv) {\n'
+        '    char buf[64];\n'
+        '    if (argc > 1) { strcpy(buf, argv[1]); printf(buf); }\n'
+        '    return 0;\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    cc = subprocess.run(
+        ["gcc", "-O0", "-fno-stack-protector", "-no-pie", str(src), "-o", str(elf)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert cc.returncode == 0, cc.stderr
+
+    # Run rev_triage + rev_disasm + pwn_fmtstr + lead_score via pwn.sh (focusing setup/fmtstr/score)
+    r_rev = subprocess.run(
+        ["bash", str(REPO / "modules/rev_triage.sh"), str(elf), str(loot)],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert r_rev.returncode == 0
+    r_dis = subprocess.run(
+        ["bash", str(REPO / "modules/rev_disasm.sh"), str(elf), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert r_dis.returncode == 0
+
+    r_fmt = subprocess.run(
+        ["bash", str(REPO / "modules/pwn_fmtstr.sh"), str(elf), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert r_fmt.returncode == 0, r_fmt.stderr
+    fmt_txt = (loot / "fmtstr_heuristic.out").read_text(encoding="utf-8")
+    assert "Dangerous function imports detected" in fmt_txt
+    assert "strcpy" in fmt_txt or "printf" in fmt_txt
+    assert "unknown flag: --file" not in fmt_txt
+
+    r_score = subprocess.run(
+        ["bash", str(REPO / "modules/lead_score.sh"), str(elf), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert r_score.returncode == 0
+    assert "win" in (loot / "leads_ranked.out").read_text(encoding="utf-8")
+    assert list(cwd.iterdir()) == []
+
+
+def test_ctf_headless_mode_and_focus_hint(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    fh_root = _setup_flaghunt_root(tmp_path)
+
+    img = tmp_path / "tail_only.png"
+    Image.new("RGB", (16, 16), color="white").save(img)
+    with open(img, "ab") as fh:
+        fh.write(b"\nH4G{headless_focus_ok}\n")
+
+    env = os.environ.copy()
+    env["CTF_FLAGHUNT_ROOT"] = str(fh_root)
+    res = subprocess.run(
+        ["bash", str(REPO / "ctf.sh"), "--category", "stego", "--hint", "trailing", str(img), str(loot), "H4G{"],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert (loot / "trailing_data.out").is_file()
+    assert not (loot / "zsteg.out").exists(), "Focus hint 'trailing' should skip zsteg"
+    assert "H4G{headless_focus_ok}" in (fh_root / "flags-found.log").read_text(encoding="utf-8")
+    assert list(cwd.iterdir()) == []
+
+
+# ── Adversarial & Lifecycle Fault-Injection Tests ─────────────────────────────
+
+
+def test_hostile_filenames_no_command_injection(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    sentinel_name = "ctf_inj_sentinel"
+    assert not (cwd / sentinel_name).exists()
+    assert not (tmp_path / sentinel_name).exists()
+
+    base_png = tmp_path / "base.png"
+    Image.new("RGB", (16, 16), color="black").save(base_png)
+
+    hostile_names = [
+        f"$(touch {sentinel_name}).png",
+        "space 'sq' \"dq\".png",
+        "%2f_weird.png",
+        "-dash.png",
+    ]
+    for idx, fname in enumerate(hostile_names):
+        ch = tmp_path / fname
+        shutil.copy2(base_png, ch)
+        loot = tmp_path / f"loot_{idx}"
+        for mod in ("identify.sh", "forensics.sh", "stego.sh", "misc.sh"):
+            res = subprocess.run(
+                ["bash", str(REPO / "modules" / mod), str(ch), str(loot), "H4G{"],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+            )
+            assert res.returncode in (0, 2), f"{mod} failed on {fname!r}: rc={res.returncode} err={res.stderr}"
+            assert not (cwd / sentinel_name).exists() and not (tmp_path / sentinel_name).exists(), (
+                f"COMMAND INJECTION triggered by {mod} on {fname!r}!"
+            )
+        assert list(cwd.iterdir()) == [], f"CWD leak on {fname!r}: {list(cwd.iterdir())}"
+
+
+def test_zip_slip_blocked_by_bundle_extract(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    cwd.mkdir()
+    evil_target = tmp_path / "ctf_zipslip_evil.txt"
+    assert not evil_target.exists()
+
+    zp = tmp_path / "zipslip.zip"
+    with zipfile.ZipFile(zp, "w") as zf:
+        zf.writestr("../../ctf_zipslip_evil.txt", "pwned")
+
+    res = subprocess.run(
+        ["bash", str(REPO / "lib/bundle_extract.sh"), str(zp), str(loot), "H4G{"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 1
+    assert not evil_target.exists(), "Zip Slip path traversal succeeded!"
+    assert list(cwd.iterdir()) == []
+
+
+def test_corrupted_and_zero_byte_inputs_no_crash(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    samples = {
+        "empty.bin": b"",
+        "trunc.png": b"\x89PNG\r\n\x1a\n\x00\x00\x00",
+        "trunc.pcap": b"\xd4\xc3\xb2\xa1\x02\x00",
+    }
+    for name, data in samples.items():
+        ch = tmp_path / name
+        ch.write_bytes(data)
+        loot = tmp_path / f"loot_{name}"
+        for mod in ("identify.sh", "stego.sh", "network.sh", "crypto.sh"):
+            res = subprocess.run(
+                ["bash", str(REPO / "modules" / mod), str(ch), str(loot), "H4G{"],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            assert res.returncode in (0, 1, 2)
+            assert "syntax error" not in res.stderr.lower()
+            assert "unbound variable" not in res.stderr.lower()
+    assert list(cwd.iterdir()) == []
+
+
+def test_masked_optional_tools_degrade_to_exit_2(tmp_path: pathlib.Path) -> None:
+    """When optional tools (zeek, sherlock, tshark) are absent from PATH, modules exit 2 cleanly."""
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot"
+    min_bin = tmp_path / "min_bin"
+    cwd.mkdir()
+    min_bin.mkdir()
+
+    # Symlink only core POSIX utilities needed by bash/logging/realpath/file
+    for tool in ("bash", "env", "dirname", "basename", "realpath", "mkdir", "date", "uname", "file", "grep", "sed", "awk", "tr", "cut", "cat", "rm", "mktemp", "head", "tail", "wc", "sort", "find"):
+        src = shutil.which(tool)
+        if src:
+            os.symlink(src, min_bin / tool)
+
+    env = {"PATH": str(min_bin), "HOME": str(tmp_path)}
+    pcap = tmp_path / "dummy.pcap"
+    _build_synthetic_pcap(pcap, [b"hi"], 80, "a.test")
+
+    for mod, arg in [
+        ("network_zeek.sh", str(pcap)),
+        ("network_stats.sh", str(pcap)),
+        ("osint_username.sh", "testuser"),
+    ]:
+        res = subprocess.run(
+            ["bash", str(REPO / "modules" / mod), arg, str(loot), "H4G{"],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert res.returncode == 2, f"{mod} should degrade to exit 2 when tool missing; got {res.returncode}: {res.stderr}"
+
+
+def test_runner_sentinel_resume_vs_force(tmp_path: pathlib.Path) -> None:
+    loot = tmp_path / "loot"
+    loot.mkdir()
+    counter = tmp_path / "count.txt"
+    counter.write_text("0\n", encoding="utf-8")
+    jobs = tmp_path / "jobs.tsv"
+    jobs.write_text(
+        f"10\tmust\t{loot}/myjob.out\tbash -c 'n=$(cat {counter}); echo $((n+1)) > {counter}; echo ran'\n",
+        encoding="utf-8",
+    )
+
+    # Run 1: executes
+    r1 = subprocess.run(["bash", str(REPO / "lib/runner.sh"), "--loot", str(loot), str(jobs)], check=False)
+    assert r1.returncode == 0
+    assert counter.read_text().strip() == "1"
+    assert (loot / ".done" / "myjob").is_file()
+
+    # Run 2: skipped via .done sentinel in < 0.5s
+    t0 = time.monotonic()
+    r2 = subprocess.run(["bash", str(REPO / "lib/runner.sh"), "--loot", str(loot), str(jobs)], check=False)
+    dt = time.monotonic() - t0
+    assert r2.returncode == 0
+    assert counter.read_text().strip() == "1"
+    assert dt < 1.0
+
+    # Run 3: --force re-executes
+    r3 = subprocess.run(["bash", str(REPO / "lib/runner.sh"), "--force", "--loot", str(loot), str(jobs)], check=False)
+    assert r3.returncode == 0
+    assert counter.read_text().strip() == "2"
+
+    # Run 4: RUNNER_FORCE=1 env re-executes
+    env = os.environ.copy()
+    env["RUNNER_FORCE"] = "1"
+    r4 = subprocess.run(["bash", str(REPO / "lib/runner.sh"), "--loot", str(loot), str(jobs)], env=env, check=False)
+    assert r4.returncode == 0
+    assert counter.read_text().strip() == "3"
+
+
+def test_timeout_and_sigint_leave_zero_orphans(tmp_path: pathlib.Path) -> None:
+    loot = tmp_path / "loot"
+    loot.mkdir()
+    pid_file = tmp_path / "child.pid"
+    jobs = tmp_path / "timeout_job.tsv"
+    # Spawn a long-lived child sleep inside a 2s-timed runner job
+    jobs.write_text(
+        f"2\tmust\t{loot}/sleeper.out\tsleep 60 & echo $! > {pid_file}; wait\n",
+        encoding="utf-8",
+    )
+
+    r = subprocess.run(
+        ["bash", str(REPO / "lib/runner.sh"), "--loot", str(loot), str(jobs)],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert r.returncode == 1
+    assert "TIMED OUT" in (loot / "sleeper.out").read_text(encoding="utf-8")
+    assert pid_file.is_file()
+    child_pid = int(pid_file.read_text().strip())
+    time.sleep(0.3)
+    # Child sleep process must be dead (not orphaned)
+    with pytest.raises(ProcessLookupError):
+        os.kill(child_pid, 0)
+
+    # Test flaghunt.sh SIGINT cleanup leaves zero running process
+    fh_root = _setup_flaghunt_root(tmp_path)
+    proc = subprocess.Popen(
+        ["bash", str(REPO / "lib/flaghunt.sh"), "--loot", str(loot), "--root", str(fh_root), "--interval", "1"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    time.sleep(0.5)
+    proc.send_signal(signal.SIGINT)
+    proc.communicate(timeout=5)
+    with pytest.raises(ProcessLookupError):
+        os.kill(proc.pid, 0)
+
+
+def test_crypto_archive_fcrackzip_long_wordlist_and_hostile_name(tmp_path: pathlib.Path) -> None:
+    cwd = tmp_path / "cwd"
+    loot = tmp_path / "loot_zipcrypto"
+    build_dir = tmp_path / "build"
+    cwd.mkdir()
+    build_dir.mkdir()
+
+    payload = build_dir / "flag.txt"
+    payload.write_text("H4G{zipcrypto_ok}\n", encoding="utf-8")
+
+    hostile_zip = tmp_path / "$(touch fcrackzip_inj_sentinel) hostile name.zip"
+    zres = subprocess.run(
+        ["zip", "-q", "-P", "secret", str(hostile_zip), "flag.txt"],
+        cwd=build_dir,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert zres.returncode == 0, zres.stderr
+
+    env = os.environ.copy()
+    env["CTF_DEEP_CRACK"] = "0"
+    res = subprocess.run(
+        ["bash", str(REPO / "modules/crypto_archive.sh"), str(hostile_zip), str(loot), "H4G{"],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    crack_out = (loot / "archive_crack.out").read_text(encoding="utf-8")
+    assert "PASSWORD FOUND" in crack_out
+    assert "secret" in crack_out
+    assert "Using John the Ripper" not in crack_out
+    assert "buffer overflow" not in crack_out.lower()
+    assert "terminated by signal" not in res.stderr.lower()
+    assert not (cwd / "fcrackzip_inj_sentinel").exists()
+    assert not (tmp_path / "fcrackzip_inj_sentinel").exists()
+    assert list(cwd.iterdir()) == []
+
+    final_zip = tmp_path / "aes_encrypted_fallback.zip"
+    zres_aes = subprocess.run(
+        ["7z", "a", "-tzip", "-mem=AES256", "-pUnCrAcKaBlE_N0tInW0rdl1st", str(final_zip), "flag.txt"],
+        cwd=build_dir,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert zres_aes.returncode == 0, zres_aes.stderr
+
+    loot_final = tmp_path / "loot_final"
+    res_final = subprocess.run(
+        ["bash", str(REPO / "modules/crypto_archive.sh"), str(final_zip), str(loot_final), "H4G{"],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert res_final.returncode == 0, res_final.stderr
+    final_out = (loot_final / "archive_crack.out").read_text(encoding="utf-8")
+    assert "buffer overflow" not in final_out.lower()
+    assert "terminated by signal" not in res_final.stderr.lower()
+    assert list(cwd.iterdir()) == []

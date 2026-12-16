@@ -20,7 +20,7 @@ fi
 
 PACKER_OUT="${LOOT_DIR}/packer_id.out"
 R2_OUT="${LOOT_DIR}/r2_analysis.out"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 
 if [[ ! -f "$PACKER_OUT" ]]; then
     log_warn "rev_disasm.sh: Prerequisites not met (missing packer_id.out). Run rev_triage.sh first."
@@ -44,7 +44,7 @@ JOBS=$(mktemp)
 trap 'rm -f "$JOBS"' EXIT
 
 cat <<EOF > "$JOBS"
-120	must	${R2_OUT}	bash "$(printf '%q' "$WORKER")" "$(printf '%q' "$CHALLENGE_ABS")"
+120	must	${R2_OUT}	bash $(printf '%q' "$WORKER") $(printf '%q' "$CHALLENGE_ABS")
 EOF
 
 DISASM_EXIT=0

@@ -14,19 +14,23 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 
 CHALLENGE="${1:?Usage: stego_trailing.sh <challenge> <loot_dir> [flag_prefix]}"
 LOOT_DIR="${2:?Usage: stego_trailing.sh <challenge> <loot_dir> [flag_prefix]}"
-FLAG_PREFIX="${3:-flag\\{.*?\\}}"
+FLAG_PREFIX="${3:-}"
 
 if [[ ! -e "$CHALLENGE" || ! -f "$CHALLENGE" ]]; then
     log_warn "stego_trailing.sh: ${CHALLENGE} is not a valid file (exit 2)"
     exit 2
 fi
+CHALLENGE="$(realpath -- "$CHALLENGE")"
 
 BINWALK_OUT="${LOOT_DIR}/binwalk.out"
-
 if [[ ! -f "$BINWALK_OUT" ]]; then
-    log_warn "stego_trailing.sh: binwalk.out missing in ${LOOT_DIR}. Trailing-data analysis requires binwalk output!"
-    log_warn "stego_trailing.sh: REMINDER: Please run Forensics (TASK-FORENSICS-001) on this challenge first to generate binwalk.out, then rerun Stego. Skipping for now (exit 2)."
-    exit 2
+    if [[ -f "${LOOT_DIR}/identify.out" ]]; then
+        BINWALK_OUT="${LOOT_DIR}/identify.out"
+        log_info "stego_trailing.sh: binwalk.out absent — using identify.out binwalk section."
+    else
+        log_warn "stego_trailing.sh: neither binwalk.out nor identify.out found in ${LOOT_DIR}. Skipping (exit 2)."
+        exit 2
+    fi
 fi
 
 log_info "stego_trailing.sh: Interpreting binwalk output for appended/trailing stego data."

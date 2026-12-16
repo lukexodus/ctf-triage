@@ -18,6 +18,7 @@ source "${SCRIPT_DIR}/../lib/logging.sh"
 CHALLENGE="${1:?Usage: crypto_padding_oracle.sh <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: crypto_padding_oracle.sh <challenge> <loot_dir>}"
 FLAG_PREFIX="${3:-}"
+: "$FLAG_PREFIX"
 
 # Must be a network target
 if [[ ! "$CHALLENGE" =~ ^https?:// ]]; then

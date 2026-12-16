@@ -22,31 +22,42 @@ CRTSH_OUT="${LOOT_DIR}/crtsh.out"
 
 DOMAINS=()
 
-# 1. Determine if input is a domain or contains domains
-if [[ "$CHALLENGE" =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]]; then
-    DOMAINS+=("$CHALLENGE")
-else
-    if [[ -f "$CHALLENGE" ]]; then
-        # Extract domain-like strings
-        set +e
-        EXTRACTED=$(grep -oE '\b[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b' "$CHALLENGE" | sort -u)
-        set -e
-        for d in $EXTRACTED; do
-            DOMAINS+=("$d")
-        done
+# 1. Determine if input is a local file vs. a bare domain string
+if [[ -f "$CHALLENGE" ]]; then
+    # Never scan binary files (JPEG/PNG/ZIP/PCAP/ELF) for fake domain matches
+    if [[ "$(file -b --mime-encoding -- "$CHALLENGE" 2>/dev/null || true)" == "binary" ]]; then
+        log_info "osint_infra.sh: binary file input detected — skipping domain lookups (exit 2)."
+        exit 2
     fi
+    # Extract domain-like strings (normalizing defanged [.] notation too)
+    set +e
+    EXTRACTED=$(sed 's/\[\.\]/./g' "$CHALLENGE" | grep -oE '\b[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}\b' | sort -u)
+    set -e
+    for d in $EXTRACTED; do
+        DOMAINS+=("$d")
+    done
+elif [[ "$CHALLENGE" =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]]; then
+    DOMAINS+=("$CHALLENGE")
 fi
 
-# Filter out common noise domains
+# Filter out common noise domains and file-extension false positives
 FILTERED_DOMAINS=()
 for dom in "${DOMAINS[@]:-}"; do
     if [[ -z "$dom" ]]; then
         continue
     fi
-    if [[ "$dom" =~ ^(google\.com|github\.com|example\.com|w3\.org|localhost|schema\.org|xmlsoap\.org|openxmlformats\.org)$ ]]; then
+    dom_lc="${dom,,}"
+    if [[ "$dom_lc" =~ ^(google\.com|github\.com|example\.com|w3\.org|localhost|schema\.org|xmlsoap\.org|openxmlformats\.org)$ ]]; then
+        continue
+    fi
+    if [[ "$dom_lc" =~ \.(jpg|jpeg|png|gif|bmp|webp|svg|zip|rar|7z|tar|gz|pcap|pcapng|py|sh|txt|pdf|out|log|json|xml|html|css|js|so|elf|exe|dll|bin|img|wav|mp3|mp4|avi|doc|docx|xls|xlsx)$ ]]; then
         continue
     fi
     FILTERED_DOMAINS+=("$dom")
+    if [[ ${#FILTERED_DOMAINS[@]} -ge 10 ]]; then
+        log_warn "osint_infra.sh: capping lookups at 10 unique domains to prevent competition stall."
+        break
+    fi
 done
 
 if [[ ${#FILTERED_DOMAINS[@]} -eq 0 ]]; then

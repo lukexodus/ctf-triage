@@ -87,7 +87,7 @@ MAX_JOBS="$(nproc 2>/dev/null || echo 4)"
 LOOT_DIR="$(pwd)"
 JOBLOG=""
 JOB_SOURCE=""    # path to job file; empty = read from stdin
-FORCE=0          # --force: bypass completion sentinels
+FORCE="${RUNNER_FORCE:-0}"          # --force or RUNNER_FORCE=1: bypass completion sentinels
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -186,6 +186,7 @@ _parse_jobs() {
 
         # Write a self-contained, safely-quoted wrapper script for this job.
         # printf %q handles arbitrary characters in outfile, cmd, priority.
+        # Avoid double-expanding eval: run CMD once via bash -c "$CMD".
         {
             printf '#!/usr/bin/env bash\n'
             printf 'OUTFILE=%q\n'     "$outfile"
@@ -193,29 +194,30 @@ _parse_jobs() {
             printf 'RESULT=%q\n'     "${RESULTS_DIR}/${i}.result"
             printf 'PRIORITY=%q\n'   "$priority"
             printf 'SENTINEL=%q\n'   "$sentinel_path"
-            printf 'mkdir -p "$(dirname "$OUTFILE")" 2>/dev/null\n'
-            printf 'ec=0\n'
-            if [[ "$timeout" -gt 0 ]]; then
-                # --kill-after=5: SIGTERM at N seconds, SIGKILL 5 seconds later
-                printf 'timeout --kill-after=5 %d bash -c "eval \\"\$CMD\\"" > "$OUTFILE" 2>&1 || ec=$?\n' \
-                    "$timeout"
-                printf '[ "$ec" -eq 124 ] && printf "[runner] TIMED OUT after %ds (SIGTERM→SIGKILL)\\n" >> "$OUTFILE" || true\n' \
-                    "$timeout"
-            else
-                printf 'eval "$CMD" > "$OUTFILE" 2>&1 || ec=$?\n'
-            fi
-            # ── Write / delete sentinel based on exit code ─────────────────
-            # Only exit 0 earns a sentinel.  Failure or timeout deletes any
-            # stale sentinel so the tool re-runs cleanly next invocation.
-            printf 'if [ "$ec" -eq 0 ]; then\n'
-            printf '    mkdir -p "$(dirname "$SENTINEL")" 2>/dev/null\n'
-            printf '    date -u "+%%Y-%%m-%%dT%%H:%%M:%%SZ" > "$SENTINEL" 2>/dev/null || printf "unknown\\n" > "$SENTINEL"\n'
-            printf 'else\n'
-            printf '    rm -f "$SENTINEL" 2>/dev/null || true\n'
-            printf 'fi\n'
-            # Record result: EXIT_CODE<TAB>PRIORITY for aggregation
-            printf 'printf "%%s\\t%%s\\n" "$ec" "$PRIORITY" > "$RESULT"\n'
-            printf 'exit "$ec"\n'
+            printf 'TIMEOUT=%d\n'    "$timeout"
+            cat <<'RUNNER_EOF'
+mkdir -p "$(dirname "$OUTFILE")" 2>/dev/null
+ec=0
+if [ "$TIMEOUT" -gt 0 ]; then
+    # --kill-after=5: SIGTERM to process group at N seconds, SIGKILL 5s later
+    timeout --kill-after=5 "$TIMEOUT" bash -c "$CMD" > "$OUTFILE" 2>&1 || ec=$?
+    [ "$ec" -eq 124 ] && printf '[runner] TIMED OUT after %ds (SIGTERM→SIGKILL)\n' "$TIMEOUT" >> "$OUTFILE" || true
+else
+    bash -c "$CMD" > "$OUTFILE" 2>&1 || ec=$?
+fi
+# ── Write / delete sentinel based on exit code ─────────────────
+# Only exit 0 earns a sentinel.  Failure or timeout deletes any
+# stale sentinel so the tool re-runs cleanly next invocation.
+if [ "$ec" -eq 0 ]; then
+    mkdir -p "$(dirname "$SENTINEL")" 2>/dev/null
+    date -u "+%Y-%m-%dT%H:%M:%SZ" > "$SENTINEL" 2>/dev/null || printf 'unknown\n' > "$SENTINEL"
+else
+    rm -f "$SENTINEL" 2>/dev/null || true
+fi
+# Record result: EXIT_CODE<TAB>PRIORITY for aggregation
+printf '%s\t%s\n' "$ec" "$PRIORITY" > "$RESULT"
+exit "$ec"
+RUNNER_EOF
         } > "$script_file"
         chmod +x "$script_file"
         printf '%s\n' "$script_file" >> "$SCRIPT_LIST"
@@ -242,20 +244,45 @@ log_info "runner.sh: ${JOB_COUNT} job(s) total (${sentinel_skipped} sentinel-ski
 mkdir -p "$LOOT_DIR" "$(dirname "$JOBLOG")"
 
 # ── Execute ───────────────────────────────────────────────────────────────
-if command -v parallel &>/dev/null; then
+RUN_COUNT=$(wc -l < "$SCRIPT_LIST" | tr -d '[:space:]')
+if [[ "${RUN_COUNT:-0}" -eq 0 ]]; then
+    log_info "runner.sh: all jobs already satisfied by sentinels"
+elif [[ "$RUN_COUNT" -eq 1 ]]; then
+    # Single runnable job fast-path: skip GNU parallel startup overhead
+    single_script=$(head -n 1 "$SCRIPT_LIST")
+    t_start=$(date +%s.%N 2>/dev/null || date +%s)
+    s_ec=0
+    bash "$single_script" || s_ec=$?
+    t_end=$(date +%s.%N 2>/dev/null || date +%s)
+    if [[ ! -s "$JOBLOG" ]]; then
+        printf 'Seq\tHost\tStarttime\tJobRuntime\tSend\tReceive\tExitval\tSignal\tCommand\n' > "$JOBLOG"
+    fi
+    s_dur=$(awk -v s="$t_start" -v e="$t_end" 'BEGIN { printf "%.3f", (e - s) }')
+    printf '1\t:\t%s\t%s\t0\t0\t%d\t0\tbash %s\n' "$t_start" "$s_dur" "$s_ec" "$single_script" >> "$JOBLOG"
+    log_info "runner.sh: single-job fast-path complete → ${JOBLOG}"
+elif command -v parallel &>/dev/null; then
     # GNU parallel:
     #   --halt never      — a failed/timed-out job never aborts remaining jobs
     #   --no-run-if-empty — safety guard for empty script list
     #   --joblog FILE     — machine-readable log: Seq Starttime Runtime Exitval …
     #   bash {}           — each argument is a path to a pre-built wrapper script
+    PASS_JOBLOG="${TMP_DIR}/pass.joblog"
     parallel \
         --jobs "$MAX_JOBS" \
-        --joblog "$JOBLOG" \
+        --joblog "$PASS_JOBLOG" \
         --halt never \
         --no-run-if-empty \
         bash {} \
         :::: "$SCRIPT_LIST" \
         || true    # parallel exits non-zero when any job fails; we handle below
+
+    if [[ -s "$PASS_JOBLOG" ]]; then
+        if [[ -s "$JOBLOG" ]]; then
+            tail -n +2 "$PASS_JOBLOG" >> "$JOBLOG" 2>/dev/null || true
+        else
+            cp "$PASS_JOBLOG" "$JOBLOG" 2>/dev/null || true
+        fi
+    fi
 
     log_info "runner.sh: parallel run complete → ${JOBLOG}"
 else

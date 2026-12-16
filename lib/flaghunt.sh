@@ -38,7 +38,8 @@ FLAGS_LOG="${PROJECT_ROOT}/flags-found.log"
 DECODE_CHAIN="${SCRIPT_DIR}/decode_chain.py"
 NOTIFY="${SCRIPT_DIR}/notify.sh"
 POLL_INTERVAL=2
-MAX_FILE_SIZE=2097152    # 2 MB — skip larger files in the decode pass
+MAX_FILE_SIZE=2097152    # 2 MB — direct rg scan ceiling
+MAX_DECODE_SIZE=262144   # 256 KB — skip huge hash/log dumps in Python decode_chain pass
 ONCE=0
 INCLUDE_EXISTING=0
 FLAG_PREFIX=""
@@ -66,6 +67,8 @@ for _tool in rg python3; do
         printf 'flaghunt.sh: required tool missing: %s\n' "$_tool" >&2; exit 1
     }
 done
+# Resolve concrete Python interpreter once to avoid per-file shim overhead (e.g. pyenv-exec)
+PYTHON_BIN="$(python3 -c 'import sys; print(sys.executable)' 2>/dev/null || command -v python3)"
 
 [[ -f "$FLAG_FORMATS_FILE" ]] || {
     printf 'flaghunt.sh: flag_formats.txt not found: %s\n' "$FLAG_FORMATS_FILE" >&2
@@ -102,6 +105,11 @@ log_info "flag_formats: ${FLAG_FORMATS_FILE}"
 
 # ── Deduplication: avoid repeat alerts for the same (file, match) ─────────
 declare -A _SEEN_MATCHES
+declare -A _SEEN_LEADS
+LEADS_LOG="${LOOT_DIR}/flag_leads.out"
+_NEXT_TMP=""
+_DC_STDERR=""
+_DC_STDOUT=""
 
 # ── log_match: record a confirmed flag hit ────────────────────────────────
 log_match() {
@@ -133,13 +141,29 @@ log_match() {
     fi
 }
 
+# ── log_lead: record a partial/fragment flag clue (no alert spam) ─────────
+log_lead() {
+    local file="$1" lead_text="$2" reason="$3"
+    local trimmed="${lead_text:0:200}"
+    local key="${file}:${trimmed}"
+    [[ -n "${_SEEN_LEADS[$key]:-}" ]] && return
+    _SEEN_LEADS["$key"]=1
+    local ts; ts=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+    printf '[%s]  reason=%s  file=%s  lead=%s\n' "$ts" "$reason" "$file" "$trimmed" >> "$LEADS_LOG"
+}
+
 # ── Extension skip list ───────────────────────────────────────────────────
 _skip_file() {
     local f="$1"
-    # Never scan our own output files
+    # Never scan our own output files or runner bookkeeping
     [[ "$f" == "$FLAGS_LOG"                 ]] && return 0
     [[ "$f" == "${PROJECT_ROOT}/flaghunt.log" ]] && return 0
+    [[ "$f" == "$LEADS_LOG"                 ]] && return 0
     case "$f" in
+        */.done/*|*/.runner_logs/*)                  return 0 ;;
+        */binwalk_entropy.json)                      return 0 ;;
+        */archive_hash.txt|*/container_hash.txt)     return 0 ;;
+        */bulk_extractor/report.xml)                 return 0 ;;
         */session.log|*/runner_joblog.txt)           return 0 ;;
         *.png|*.jpg|*.jpeg|*.gif|*.bmp)              return 0 ;;
         *.mp3|*.mp4|*.wav|*.avi|*.ogg)               return 0 ;;
@@ -169,43 +193,77 @@ check_file() {
         return   # direct hit → no need to run decode pass
     fi
 
+    # ── Partial / split-flag lead check (non-alerting) ────────────────
+    if [[ -n "$FLAG_PREFIX" ]]; then
+        local partial_hits
+        if partial_hits=$(rg --no-heading --color=never -F -- "$FLAG_PREFIX" "$file" 2>/dev/null | head -n 5); then
+            while IFS= read -r p; do
+                [[ -n "$p" ]] && log_lead "$file" "$p" "partial-prefix"
+            done <<< "$partial_hits"
+        fi
+    fi
+    local frag_hits
+    if frag_hits=$(rg --no-heading --color=never -i -e 'flag\s*(fragment|part)' -- "$file" 2>/dev/null | head -n 5); then
+        while IFS= read -r fr; do
+            [[ -n "$fr" ]] && log_lead "$file" "$fr" "fragment-clue"
+        done <<< "$frag_hits"
+    fi
+
+    # ── Fast pre-filter before spawning Python decode_chain ───────────
+    [[ "$size" -gt "$MAX_DECODE_SIZE" ]] && return
+    # bulk_extractor creates ~50 header-only comment files with zero data lines
+    if [[ "$file" == */bulk_extractor/*.txt ]] && ! grep -q -m1 '^[^#[:space:]]' "$file" 2>/dev/null; then
+        return
+    fi
+    # Skip files with no token >= 8 non-whitespace characters
+    if ! rg -q '\S{8,}' -- "$file" 2>/dev/null; then
+        return
+    fi
+
     # ── Decode-chain pass ─────────────────────────────────────────────
     # decode_chain.py exits 0 if it applied at least one layer of decoding;
     # exits 1 if the input was already plaintext / no encoding detected.
-    local dc_stderr; dc_stderr=$(mktemp)
-    local dc_stdout; dc_stdout=$(mktemp)
+    _DC_STDERR=$(mktemp)
+    _DC_STDOUT=$(mktemp)
     local decode_chain_applied=0
 
-    local dc_args=(--extract)
+    local dc_args=(--extract --time-budget 3)
     [[ -n "$FLAG_PREFIX" ]] && dc_args+=(--flag-prefix "$FLAG_PREFIX")
     dc_args+=(-- "$file")
 
-    if python3 "$DECODE_CHAIN" "${dc_args[@]}" >"$dc_stdout" 2>"$dc_stderr"; then
+    if "$PYTHON_BIN" "$DECODE_CHAIN" "${dc_args[@]}" >"$_DC_STDOUT" 2>"$_DC_STDERR"; then
         decode_chain_applied=1
     fi
 
     local chain_label
-    chain_label=$(grep -m1 '^decode_chain:' "$dc_stderr" 2>/dev/null \
+    chain_label=$(grep -m1 '^decode_chain:' "$_DC_STDERR" 2>/dev/null \
                   | sed 's/^decode_chain: //' || true)
-    rm -f "$dc_stderr"
+    rm -f "$_DC_STDERR"
+    _DC_STDERR=""
 
     # Use the temp file directly for rg matching to avoid NUL truncation
     # in bash variables (B2 fix)
-    if [[ "$decode_chain_applied" -eq 1 && -s "$dc_stdout" ]]; then
+    if [[ "$decode_chain_applied" -eq 1 && -s "$_DC_STDOUT" ]]; then
         local decoded_matches
-        if decoded_matches=$(rg --no-heading --color=never -f "$RG_PATTERNS" -- "$dc_stdout" 2>/dev/null); then
+        if decoded_matches=$(rg --no-heading --color=never -f "$RG_PATTERNS" -- "$_DC_STDOUT" 2>/dev/null); then
             while IFS= read -r m; do
                 [[ -n "$m" ]] && log_match "$file" "$m" "decoded:${chain_label:-?}"
             done <<< "$decoded_matches"
         fi
     fi
-    rm -f "$dc_stdout"
+    rm -f "$_DC_STDOUT"
+    _DC_STDOUT=""
 }
 
 # ── Sentinel: tracks the end-of-last-cycle time for find -newer ──────────
 SENTINEL=$(mktemp)
-trap 'rm -f "$SENTINEL" "$RG_PATTERNS"; log_info "flaghunt.sh stopped (pid=$$)."' \
-    EXIT INT TERM
+_cleanup_flaghunt() {
+    rm -f "$SENTINEL" "$RG_PATTERNS" "${_NEXT_TMP:-}" "${_DC_STDERR:-}" "${_DC_STDOUT:-}"
+    log_info "flaghunt.sh stopped (pid=$$)."
+}
+trap _cleanup_flaghunt EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [[ "$INCLUDE_EXISTING" -eq 1 ]]; then
     # Epoch → find will return ALL existing files on first scan
@@ -230,12 +288,13 @@ fi
 log_info "flaghunt.sh: watch loop running (interval=${POLL_INTERVAL}s) — send SIGTERM to stop."
 
 while true; do
-    NEXT=$(mktemp)   # mtime = "now"; becomes the sentinel for the next cycle
+    _NEXT_TMP=$(mktemp)   # mtime = "now"; becomes the sentinel for the next cycle
 
     while IFS= read -r -d '' f; do
         check_file "$f"
     done < <(find "$LOOT_DIR" -newer "$SENTINEL" -type f -print0 2>/dev/null)
 
-    mv "$NEXT" "$SENTINEL"
+    mv "$_NEXT_TMP" "$SENTINEL"
+    _NEXT_TMP=""
     sleep "$POLL_INTERVAL"
 done

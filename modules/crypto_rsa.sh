@@ -61,29 +61,30 @@ fi
 ATTACK_SUCCESS=0
 
 if [[ -n "$RSA_TOOL" ]]; then
+    # Verify the wrapper/binary actually executes (catches broken Arch/BlackArch wrappers)
+    if ! timeout 10 "$RSA_TOOL" --help &>/dev/null; then
+        log_warn "crypto_rsa.sh: ${RSA_TOOL} is present on PATH but broken/unexecutable (host wrapper error). Falling back to FactorDB."
+        echo "Warning: ${RSA_TOOL} present on PATH but failed --help probe (broken host wrapper)." >> "$RSA_OUT"
+        RSA_TOOL=""
+    fi
+fi
+
+if [[ -n "$RSA_TOOL" ]]; then
     log_info "crypto_rsa.sh: Running local RsaCtfTool attacks..."
-    
-    # We deliberately exclude factordb from the local tool to manually handle it (per acceptance criteria)
-    # The flag to exclude attacks in RsaCtfTool is typically --exclude_attacks or similar,
-    # but to be safe with different versions, we can just run the tool and if it fails, we do our manual fallback.
-    
+
     CMD=("$RSA_TOOL" -n "$RSA_N" -e "$RSA_E")
     if [[ -n "${RSA_C:-}" ]]; then
         CMD+=(--uncipher "$RSA_C")
     fi
-    
+
     # Timeout is essential for RsaCtfTool
     set +e
     timeout 120 "${CMD[@]}" >> "$RSA_OUT" 2>&1
     TOOL_EXIT=$?
     set -e
-    
+
     # Check if we got something that looks like a flag or successful factorization
-    SUCCESS_PATTERN="unciphered|decrypted"
-    if [[ -n "$FLAG_PREFIX" ]]; then
-        SUCCESS_PATTERN="${SUCCESS_PATTERN}|${FLAG_PREFIX}"
-    fi
-    if grep -iqE "$SUCCESS_PATTERN" "$RSA_OUT"; then
+    if grep -iqE "unciphered|decrypted" "$RSA_OUT" || { [[ -n "$FLAG_PREFIX" ]] && grep -iqF "$FLAG_PREFIX" "$RSA_OUT"; }; then
         log_success "crypto_rsa.sh: Local RsaCtfTool attacks succeeded! See ${RSA_OUT}"
         ATTACK_SUCCESS=1
     elif [[ $TOOL_EXIT -eq 124 ]]; then

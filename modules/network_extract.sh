@@ -14,7 +14,7 @@ CHALLENGE="${1:?Usage: $0 <challenge> <loot_dir>}"
 LOOT_DIR="${2:?Usage: $0 <challenge> <loot_dir>}"
 
 mkdir -p "$LOOT_DIR"
-CHALLENGE_ABS="$(realpath "$CHALLENGE")"
+CHALLENGE_ABS="$(realpath -- "$CHALLENGE")"
 
 EXTRACT_DIR="${LOOT_DIR}/extracted"
 CREDS_OUT="${LOOT_DIR}/credentials.out"
@@ -37,11 +37,14 @@ fi
 
 log_info "network_extract.sh: Running object extraction and credential carving (TASK-NETWORK-002)..."
 
-# 1. Carve Objects dynamically based on supported protocols
-PROTOCOLS=$(tshark -r "$CHALLENGE_ABS" --export-objects help,help 2>&1 | grep '^     ' | tr -d ' ' || true)
-for proto in $PROTOCOLS; do
-    log_info "network_extract.sh: Exporting $proto objects..."
-    tshark -r "$CHALLENGE_ABS" -q --export-objects "$proto,$EXTRACT_DIR" 2>/dev/null || true
+# 1. Carve Objects dynamically — only export protocols actually present in capture
+SUPPORTED_PROTOS=$(tshark --export-objects help,help 2>&1 | grep '^     ' | tr -d ' ' || true)
+PRESENT_PROTOS=$(tshark -r "$CHALLENGE_ABS" -q -z io,phs 2>/dev/null | awk '/frames:/ {print $1}' | sort -u || true)
+for proto in $SUPPORTED_PROTOS; do
+    if printf '%s\n' "$PRESENT_PROTOS" | grep -qxF "$proto" || [[ "$proto" == "http" && $(printf '%s\n' "$PRESENT_PROTOS" | grep -cE '^http$|^http2$' || true) -gt 0 ]]; then
+        log_info "network_extract.sh: Exporting $proto objects..."
+        tshark -r "$CHALLENGE_ABS" -q --export-objects "$proto,$EXTRACT_DIR" 2>/dev/null || true
+    fi
 done
 
 # Recursively identify carved objects
@@ -78,7 +81,7 @@ STREAMS=$(tshark -r "$CHALLENGE_ABS" -Y "http.request.method == POST || ftp || t
 set -e
 
 for stream in $STREAMS; do
-    STREAM_DATA=$(tshark -r "$CHALLENGE_ABS" -q -z follow,tcp,ascii,$stream 2>/dev/null || true)
+    STREAM_DATA=$(tshark -r "$CHALLENGE_ABS" -q -z "follow,tcp,ascii,$stream" 2>/dev/null || true)
     
     # Forms and HTTP bodies
     set +e
@@ -141,6 +144,68 @@ done
 
 if [[ $(wc -l < "$CREDS_OUT") -le 1 ]]; then
     echo "No cleartext credentials or forms found." >> "$CREDS_OUT"
+fi
+
+# 3. Carve ICMP data payloads (surfaces ICMP tunneling / exfiltration flags)
+ICMP_OUT="${LOOT_DIR}/icmp_payloads.out"
+ICMP_RAW=$(tshark -r "$CHALLENGE_ABS" -Y "icmp && data.data" -T fields -e frame.number -e ip.src -e ip.dst -e icmp.type -e icmp.ident -e data.data 2>/dev/null || true)
+if [[ -n "$ICMP_RAW" ]]; then
+    log_info "network_extract.sh: ICMP data payloads detected — reconstructing to ${ICMP_OUT}"
+    ICMP_TMP=$(mktemp)
+    printf '%s\n' "$ICMP_RAW" > "$ICMP_TMP"
+    python3 - "$ICMP_OUT" "$ICMP_TMP" <<'PYEOF' 2>/dev/null || true
+import collections, sys
+
+out_path, raw_path = sys.argv[1], sys.argv[2]
+rows = []
+with open(raw_path, "r", encoding="utf-8", errors="ignore") as fh:
+    for line in fh:
+        parts = line.rstrip("\r\n").split("\t")
+        if len(parts) < 6 or not parts[5]:
+            continue
+        fnum, src, dst, itype, ident, hexdata = (
+            parts[0], parts[1], parts[2], parts[3], parts[4] or "-", parts[5].replace(":", "")
+        )
+        try:
+            raw = bytes.fromhex(hexdata)
+        except ValueError:
+            continue
+        text = "".join(chr(b) if (32 <= b <= 126 or b in (9, 10, 13)) else "." for b in raw)
+        rows.append((fnum, src, dst, itype, ident, text))
+
+if rows:
+    echo_req = [r for r in rows if r[3] == "8"]
+    stream_rows = echo_req if echo_req else rows
+
+    # Deduplicated ordered echo-request payloads (removes request/reply & repeat clutter)
+    unique_payloads = []
+    seen_text = set()
+    for r in stream_rows:
+        if r[5] not in seen_text:
+            seen_text.add(r[5])
+            unique_payloads.append(r)
+
+    # Per-flow concatenation grouped by (src, dst, icmp.ident)
+    flows = collections.OrderedDict()
+    for r in stream_rows:
+        key = (r[1], r[2], r[4])
+        flows.setdefault(key, []).append(r[5])
+
+    with open(out_path, "w", encoding="utf-8") as out:
+        out.write("=== TASK-NETWORK-002: ICMP Data Payloads ===\n")
+        out.write(f"Packets with ICMP data: {len(rows)} (echo requests: {len(echo_req)})\n\n")
+        out.write("--- ICMP Echo-Request Payloads (type=8, deduplicated) ---\n")
+        for fnum, src, dst, _itype, ident, text in unique_payloads:
+            out.write(f"  frame={fnum:<5s} ident={ident:<6s} {src} -> {dst} : {text}\n")
+        out.write("\n--- Reconstructed Streams by Flow (src -> dst, ident) ---\n")
+        for (src, dst, ident), chunks in flows.items():
+            out.write(f"[flow {src} -> {dst} ident={ident}]\n")
+            out.write("".join(chunks) + "\n\n")
+        out.write("--- All ICMP Data Packets ---\n")
+        for fnum, src, dst, itype, ident, text in rows:
+            out.write(f"  frame={fnum:<5s} type={itype:<2s} ident={ident:<6s} {src} -> {dst} : {text}\n")
+PYEOF
+    rm -f "$ICMP_TMP"
 fi
 
 log_success "network_extract.sh: Extraction complete. Objects in ${EXTRACT_DIR}, creds in ${CREDS_OUT}."
