@@ -98,7 +98,7 @@ fi
 # ── 2. Tool availability ──────────────────────────────────────────────────────
 
 if ! command -v ffuf &>/dev/null; then
-    log_warn "web_fuzz.sh: ffuf not found (install: pacman -S ffuf)"
+    log_warn "web_fuzz.sh: ffuf not found (install: apt install ffuf / pacman -S ffuf)"
     echo "[SKIPPED] ffuf not installed." > "$FFUF_OUT"
     exit 2
 fi

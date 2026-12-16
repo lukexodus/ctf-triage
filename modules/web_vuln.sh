@@ -108,7 +108,7 @@ log_info "web_vuln.sh: URL validated — $URL"
 NIKTO_TOOL_FAILED=0
 
 if ! command -v nikto &>/dev/null; then
-    log_warn "web_vuln.sh: nikto not found (install: pacman -S nikto)"
+    log_warn "web_vuln.sh: nikto not found (install: apt install nikto / pacman -S nikto)"
     echo "[SKIPPED] nikto not installed." >> "$NIKTO_OUT"
 else
     log_info "web_vuln.sh: running nikto against $URL"

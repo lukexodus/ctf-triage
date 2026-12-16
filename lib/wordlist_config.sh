@@ -20,11 +20,23 @@ unset _ENV_DEEP_CRACK _ENV_CRACK_TIMEOUT
 
 if [[ "${CTF_DEEP_CRACK:-0}" == "1" ]]; then
     # Search for system rockyou.txt
+    _found_rockyou=0
     for w in "/usr/share/wordlists/rockyou.txt" "/usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt"; do
         if [[ -f "$w" ]]; then
             WORDLIST="$w"
             CRACK_TIMEOUT=1800 # 30 mins
+            _found_rockyou=1
             break
         fi
     done
+    if [[ "$_found_rockyou" -eq 0 && -f "/usr/share/wordlists/rockyou.txt.gz" ]]; then
+        _ry_msg="wordlist_config.sh: rockyou.txt.gz found — run 'sudo gunzip /usr/share/wordlists/rockyou.txt.gz' to enable CTF_DEEP_CRACK=1"
+        if type log_info &>/dev/null; then
+            log_info "$_ry_msg"
+        else
+            printf '%s\n' "$_ry_msg" >&2
+        fi
+        unset _ry_msg
+    fi
+    unset _found_rockyou
 fi

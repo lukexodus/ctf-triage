@@ -40,10 +40,19 @@ trap 'rm -f "$JOBS" "$JOBS2" "$JOBS3"' EXIT
 # ── Pass 1: Static triage (TASK-FORENSICS-001) ────────────────────────────
 EXIT_CODE=0
 if [[ "$FOCUS" == "all" || "$FOCUS" == "triage" ]]; then
+    BW_EXTRACT_OPTS="-e"
+    if [[ "${EUID:-$(id -u)}" -eq 0 ]] && binwalk --help 2>&1 | grep -q -- "--run-as"; then
+        BW_EXTRACT_OPTS="-e --run-as=root"
+    fi
+    if binwalk --help 2>&1 | grep -q -- "--log"; then
+        BW_ENTROPY_CMD="binwalk -E -l binwalk_entropy.json $(printf '%q' "$CHALLENGE")"
+    else
+        BW_ENTROPY_CMD="{ binwalk -E -J $(printf '%q' "$CHALLENGE") || binwalk -E -N $(printf '%q' "$CHALLENGE"); }"
+    fi
     cat <<EOF > "$JOBS"
 30	must	${LOOT_DIR}/exiftool.out	exiftool -a -u -g1 $(printf '%q' "$CHALLENGE")
-300	must	${LOOT_DIR}/binwalk.out	binwalk -e -C $(printf '%q' "$EXTRACT_DIR") $(printf '%q' "$CHALLENGE")
-300	must	${LOOT_DIR}/binwalk_entropy.out	( cd $(printf '%q' "$LOOT_DIR") && binwalk -E -l binwalk_entropy.json $(printf '%q' "$CHALLENGE") && mv -- $(printf '%q' "$(basename -- "$CHALLENGE").png") binwalk_entropy.png 2>/dev/null || true )
+300	must	${LOOT_DIR}/binwalk.out	binwalk ${BW_EXTRACT_OPTS} -C $(printf '%q' "$EXTRACT_DIR") $(printf '%q' "$CHALLENGE")
+300	must	${LOOT_DIR}/binwalk_entropy.out	( cd $(printf '%q' "$LOOT_DIR") && ${BW_ENTROPY_CMD} && mv -- $(printf '%q' "$(basename -- "$CHALLENGE").png") binwalk_entropy.png 2>/dev/null || true )
 EOF
     log_info "forensics.sh: dispatching pass 1 jobs to runner.sh"
     bash "${SCRIPT_DIR}/../lib/runner.sh" --loot "$LOOT_DIR" "$JOBS" || EXIT_CODE=$?

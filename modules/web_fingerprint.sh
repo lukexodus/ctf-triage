@@ -218,7 +218,7 @@ echo "Missing security headers: $MISSING_HDR_COUNT" >> "$HEADERS_OUT"
 } > "$WHATWEB_OUT"
 
 if ! command -v whatweb &>/dev/null; then
-    log_warn "web_fingerprint.sh: whatweb not found (install: pacman -S whatweb)"
+    log_warn "web_fingerprint.sh: whatweb not found (install: apt install whatweb / pacman -S whatweb)"
     echo "[SKIPPED] whatweb not installed." >> "$WHATWEB_OUT"
     # Headers-only run still counts as partial success
     log_success "web_fingerprint.sh: headers done (whatweb skipped). See $HEADERS_OUT"

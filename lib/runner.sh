@@ -268,6 +268,7 @@ elif command -v parallel &>/dev/null; then
     #   bash {}           — each argument is a path to a pre-built wrapper script
     PASS_JOBLOG="${TMP_DIR}/pass.joblog"
     parallel \
+        --will-cite \
         --jobs "$MAX_JOBS" \
         --joblog "$PASS_JOBLOG" \
         --halt never \
@@ -287,7 +288,7 @@ elif command -v parallel &>/dev/null; then
     log_info "runner.sh: parallel run complete → ${JOBLOG}"
 else
     # Serial fallback — timeouts still enforced inside each wrapper script
-    log_warn "runner.sh: GNU parallel not installed (install: pacman -S parallel)"
+    log_warn "runner.sh: GNU parallel not installed (install: apt install parallel / pacman -S parallel)"
     log_warn "runner.sh: falling back to serial execution — no true parallelism"
     while IFS= read -r script_file; do
         bash "$script_file" || true

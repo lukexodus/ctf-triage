@@ -126,38 +126,50 @@ if [[ $IS_MEM -eq 1 ]]; then
     log_info "forensics_image.sh: Detected Memory Dump."
     VOL_DIR="${LOOT_DIR}/volatility3"
     mkdir -p "$VOL_DIR"
-    
-    # Auto-detect OS profile via Volatility3's Info plugin
-    OS_PROFILE=""
-    log_info "forensics_image.sh: Probing for memory OS profile..."
-    
-    # We run the fast Info plugins directly to probe the OS
-    if vol -f "$CHALLENGE" windows.info.Info >/dev/null 2>&1; then
-        OS_PROFILE="windows"
-    elif vol -f "$CHALLENGE" linux.info.Info >/dev/null 2>&1; then
-        OS_PROFILE="linux"
-    elif vol -f "$CHALLENGE" mac.info.Info >/dev/null 2>&1; then
-        OS_PROFILE="mac"
+
+    VOL_BIN=""
+    if command -v vol &>/dev/null; then
+        VOL_BIN="vol"
+    elif command -v vol3 &>/dev/null; then
+        VOL_BIN="vol3"
     fi
-    
-    if [[ -n "$OS_PROFILE" ]]; then
-        log_info "forensics_image.sh: Auto-detected OS profile: ${OS_PROFILE}"
-        echo "Auto-detected OS profile: ${OS_PROFILE}" > "${VOL_DIR}/profile.txt"
-        echo "To run more plugins manually: vol -f \"$CHALLENGE\" ${OS_PROFILE}.<plugin>" >> "${VOL_DIR}/profile.txt"
-        
-        # Curated fast subset of plugins (volatility 3 naming)
-        cat <<EOF >> "$JOBS"
-300	must	${VOL_DIR}/pslist.out	vol -f $(printf '%q' "$CHALLENGE") ${OS_PROFILE}.pslist.PsList
-EOF
-        if [[ "$OS_PROFILE" == "windows" ]]; then
-            cat <<EOF >> "$JOBS"
-600	should	${VOL_DIR}/filescan.out	vol -f $(printf '%q' "$CHALLENGE") ${OS_PROFILE}.filescan.FileScan
-600	stretch	${VOL_DIR}/dumpfiles_info.out	printf 'Run dumpfiles manually: vol -f %s -o %s windows.dumpfiles.DumpFiles --physaddr <ADDR>\n' $(printf '%q' "$CHALLENGE") $(printf '%q' "$VOL_DIR")
-EOF
-        fi
+
+    if [[ -z "$VOL_BIN" ]]; then
+        log_warn "forensics_image.sh: Volatility 3 (vol/vol3) not found in PATH — skipping memory profiling."
+        echo "Volatility 3 (vol/vol3) not installed." > "${VOL_DIR}/profile.txt"
     else
-        log_warn "forensics_image.sh: Could not auto-detect memory OS profile."
-        echo "Failed to auto-detect OS profile." > "${VOL_DIR}/profile.txt"
+        # Auto-detect OS profile via Volatility3's Info plugin
+        OS_PROFILE=""
+        log_info "forensics_image.sh: Probing for memory OS profile..."
+
+        # We run the fast Info plugins directly to probe the OS
+        if "$VOL_BIN" -f "$CHALLENGE" windows.info.Info >/dev/null 2>&1; then
+            OS_PROFILE="windows"
+        elif "$VOL_BIN" -f "$CHALLENGE" linux.info.Info >/dev/null 2>&1; then
+            OS_PROFILE="linux"
+        elif "$VOL_BIN" -f "$CHALLENGE" mac.info.Info >/dev/null 2>&1; then
+            OS_PROFILE="mac"
+        fi
+
+        if [[ -n "$OS_PROFILE" ]]; then
+            log_info "forensics_image.sh: Auto-detected OS profile: ${OS_PROFILE}"
+            echo "Auto-detected OS profile: ${OS_PROFILE}" > "${VOL_DIR}/profile.txt"
+            echo "To run more plugins manually: ${VOL_BIN} -f \"$CHALLENGE\" ${OS_PROFILE}.<plugin>" >> "${VOL_DIR}/profile.txt"
+
+            # Curated fast subset of plugins (volatility 3 naming)
+            cat <<EOF >> "$JOBS"
+300	must	${VOL_DIR}/pslist.out	${VOL_BIN} -f $(printf '%q' "$CHALLENGE") ${OS_PROFILE}.pslist.PsList
+EOF
+            if [[ "$OS_PROFILE" == "windows" ]]; then
+                cat <<EOF >> "$JOBS"
+600	should	${VOL_DIR}/filescan.out	${VOL_BIN} -f $(printf '%q' "$CHALLENGE") ${OS_PROFILE}.filescan.FileScan
+600	stretch	${VOL_DIR}/dumpfiles_info.out	printf 'Run dumpfiles manually: %s -f %s -o %s windows.dumpfiles.DumpFiles --physaddr <ADDR>\n' $(printf '%q' "$VOL_BIN") $(printf '%q' "$CHALLENGE") $(printf '%q' "$VOL_DIR")
+EOF
+            fi
+        else
+            log_warn "forensics_image.sh: Could not auto-detect memory OS profile."
+            echo "Failed to auto-detect OS profile." > "${VOL_DIR}/profile.txt"
+        fi
     fi
 fi
 

@@ -21,7 +21,7 @@ A modular CLI triage and lead-generation framework for jeopardy-format CTF compe
 
 ## Prerequisites & Setup
 
-`ctf-triage` runs on Linux (tested on Arch Linux; supports `pacman` and `apt` package detection in [`bootstrap-check.sh`](bootstrap-check.sh)).
+`ctf-triage` runs on Linux with first-class support for both **Arch Linux (`pacman`)** and **Kali Linux / Debian (`apt`)** in [`bootstrap-check.sh`](bootstrap-check.sh) and all modules.
 
 1. **Clone the repository:**
    ```bash
@@ -43,6 +43,48 @@ A modular CLI triage and lead-generation framework for jeopardy-format CTF compe
 
 4. **Set your competition flag format before starting:**
    Edit [`config/flag_formats.txt`](config/flag_formats.txt) with the competition's flag regex and `# prefix:` line (used as the default literal prefix when `$3` is omitted).
+
+### Arch Linux Setup
+
+`ctf-triage` natively targets Arch / BlackArch (`pacman` + `binwalk` 3.x + `~/.local/share/gem/ruby/*/bin`):
+
+```bash
+# 1. Check & install missing packages via pacman/gem/pip
+./bootstrap-check.sh --install
+
+# 2. Or use a local .venv for Python dependencies
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 3. Verify environment
+./bootstrap-check.sh
+```
+
+### Kali Linux / Debian Setup
+
+`ctf-triage` automatically adapts to Kali/Debian environments (`binwalk` v2.x vs v3.x flags, `pdfid.py`/`pdf-parser.py`/`vol3` binary names, `/usr/sbin` & `/usr/share/john` paths, and `apt` package mapping in `bootstrap-check.sh`):
+
+```bash
+# 1. Install core & common CTF tools via apt
+sudo apt update && sudo apt install -y \
+  file fzf curl jq python3 python3-venv python3-pip libnotify-bin tar git \
+  netcat-openbsd tshark libimage-exiftool-perl binwalk parallel ripgrep \
+  unzip p7zip-full unrar checksec binutils upx-ucl steghide sox ffmpeg \
+  john fcrackzip radare2 strace ltrace patchelf nmap whatweb ffuf
+
+# 2. Install Ruby stego/pwn gems (logging.sh auto-adds ~/.gem/ruby/*/bin to PATH)
+gem install --user-install zsteg one_gadget
+
+# 3. Create local .venv (avoids Kali PEP 668 externally-managed-environment error)
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 4. Optional: decompress rockyou.txt if you plan to use CTF_DEEP_CRACK=1
+sudo gunzip -k /usr/share/wordlists/rockyou.txt.gz
+
+# 5. Verify environment
+./bootstrap-check.sh
+```
 
 ---
 

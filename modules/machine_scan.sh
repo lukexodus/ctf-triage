@@ -113,7 +113,7 @@ log_info "machine_scan.sh: target validated — host='$HOST' port='${PORT:-<any>
 
 # ── 2. nmap availability ──────────────────────────────────────────────────────
 if ! command -v nmap &>/dev/null; then
-    log_warn "machine_scan.sh: nmap not found in PATH (install: pacman -S nmap)"
+    log_warn "machine_scan.sh: nmap not found in PATH (install: apt install nmap / pacman -S nmap)"
     echo "[SKIPPED] nmap not installed." > "$NMAP_OUT"
     exit 2
 fi

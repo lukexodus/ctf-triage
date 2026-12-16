@@ -146,7 +146,7 @@ axt @@ sym.imp.strcpy 2>/dev/null
     fi
 else
     echo "[*] radare2 not available — skipping cross-reference analysis" >> "$OUT"
-    echo "    Install: pacman -S radare2" >> "$OUT"
+    echo "    Install: apt install radare2 / pacman -S radare2" >> "$OUT"
     echo "" >> "$OUT"
 fi
 

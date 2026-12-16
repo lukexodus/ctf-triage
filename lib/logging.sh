@@ -21,19 +21,30 @@
 [[ -n "${_LOGGING_SH_LOADED:-}" ]] && return 0
 _LOGGING_SH_LOADED=1
 
-# Auto-activate local .venv and user Ruby gem bins (zsteg/one_gadget) if present
+# Auto-activate local .venv, user Ruby gem bins (zsteg/one_gadget), and Kali tool paths
 _PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -d "${_PROJECT_ROOT}/.venv/bin" && ":$PATH:" != *":${_PROJECT_ROOT}/.venv/bin:"* ]]; then
     export PATH="${_PROJECT_ROOT}/.venv/bin:$PATH"
     export VIRTUAL_ENV="${_PROJECT_ROOT}/.venv"
 fi
-if [[ -n "${HOME:-}" && -d "${HOME}/.local/share/gem/ruby" ]]; then
-    for _gem_bin in "${HOME}/.local/share/gem/ruby"/*/bin; do
+if [[ -n "${HOME:-}" ]]; then
+    for _gem_bin in "${HOME}/.local/share/gem/ruby"/*/bin "${HOME}/.gem/ruby"/*/bin; do
         if [[ -d "$_gem_bin" && ":$PATH:" != *":${_gem_bin}:"* ]]; then
             export PATH="${PATH}:${_gem_bin}"
         fi
     done
     unset _gem_bin
+    if [[ -d "${HOME}/.local/bin" && ":$PATH:" != *":${HOME}/.local/bin:"* ]]; then
+        export PATH="${PATH}:${HOME}/.local/bin"
+    fi
+fi
+if [[ ":$PATH:" == *":/usr/bin:"* ]]; then
+    if [[ -d /usr/sbin && ! -L /usr/sbin && ":$PATH:" != *":/usr/sbin:"* ]]; then
+        export PATH="${PATH}:/usr/sbin"
+    fi
+    if [[ -d /usr/share/john && ":$PATH:" != *":/usr/share/john:"* ]]; then
+        export PATH="${PATH}:/usr/share/john"
+    fi
 fi
 
 # ── Internal state ────────────────────────────────────────────────────────

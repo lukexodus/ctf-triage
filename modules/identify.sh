@@ -97,12 +97,15 @@ if command -v binwalk &>/dev/null; then
     binwalk "$CHALLENGE" 2>&1 || true
     sep
     printf '\n[binwalk — entropy]\n'
-    # binwalk 3.x: -E / --entropy writes <filename>.png to the *current directory*
-    # regardless of -C; run a single combined -E -l call strictly inside LOOT_DIR
-    # so both the PNG plot and JSON log land in LOOT_DIR with zero CWD pollution.
+    # binwalk 3.x (Rust): -E -l <json> writes <filename>.png to CWD;
+    # binwalk 2.x (Python/Kali): -l is log-level int and lacks --log; use -E -J (save plot) or -E -N (text-only).
     BNAME="$(basename -- "$CHALLENGE")"
     ENTROPY_JSON="${LOOT_DIR}/binwalk_entropy.json"
-    ( cd "${LOOT_DIR}" && binwalk -E -l "$ENTROPY_JSON" "$CHALLENGE" 2>&1 | grep -v '^Saving plot' ) || true
+    if binwalk --help 2>&1 | grep -q -- "--log"; then
+        ( cd "${LOOT_DIR}" && binwalk -E -l "$ENTROPY_JSON" "$CHALLENGE" 2>&1 | grep -v '^Saving plot' ) || true
+    else
+        ( cd "${LOOT_DIR}" && { binwalk -E -J "$CHALLENGE" 2>&1 || binwalk -E -N "$CHALLENGE" 2>&1; } ) || true
+    fi
     PNG_CANDIDATE="${LOOT_DIR}/${BNAME}.png"
     if [[ -f "$PNG_CANDIDATE" ]]; then
         mv -- "$PNG_CANDIDATE" "${LOOT_DIR}/binwalk_entropy.png" 2>/dev/null || true

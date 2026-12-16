@@ -61,9 +61,17 @@ trap 'rm -f "$JOBS"' EXIT
 
 if [[ $IS_PDF -eq 1 ]]; then
     log_info "forensics_doc.sh: Detected PDF format."
+    PDFID_BIN="pdfid"
+    if ! command -v pdfid &>/dev/null && command -v pdfid.py &>/dev/null; then
+        PDFID_BIN="pdfid.py"
+    fi
+    PDFPARSER_BIN="pdf-parser"
+    if ! command -v pdf-parser &>/dev/null && command -v pdf-parser.py &>/dev/null; then
+        PDFPARSER_BIN="pdf-parser.py"
+    fi
     cat <<EOF >> "$JOBS"
-30	must	${LOOT_DIR}/pdfid.out	pdfid $(printf '%q' "$CHALLENGE")
-60	should	${LOOT_DIR}/pdf-parser.out	pdf-parser -a $(printf '%q' "$CHALLENGE")
+30	must	${LOOT_DIR}/pdfid.out	${PDFID_BIN} $(printf '%q' "$CHALLENGE")
+60	should	${LOOT_DIR}/pdf-parser.out	${PDFPARSER_BIN} -a $(printf '%q' "$CHALLENGE")
 60	stretch	${LOOT_DIR}/peepdf.out	peepdf -f $(printf '%q' "$CHALLENGE")
 EOF
 fi

@@ -19,11 +19,30 @@
 
 set -euo pipefail
 
-# Auto-activate local .venv if present
+# Auto-activate local .venv, user Ruby gem bins, and Kali tool paths
 _PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -d "${_PROJECT_ROOT}/.venv/bin" && ":$PATH:" != *":${_PROJECT_ROOT}/.venv/bin:"* ]]; then
     export PATH="${_PROJECT_ROOT}/.venv/bin:$PATH"
     export VIRTUAL_ENV="${_PROJECT_ROOT}/.venv"
+fi
+if [[ -n "${HOME:-}" ]]; then
+    for _gem_bin in "${HOME}/.local/share/gem/ruby"/*/bin "${HOME}/.gem/ruby"/*/bin; do
+        if [[ -d "$_gem_bin" && ":$PATH:" != *":${_gem_bin}:"* ]]; then
+            export PATH="${PATH}:${_gem_bin}"
+        fi
+    done
+    unset _gem_bin
+    if [[ -d "${HOME}/.local/bin" && ":$PATH:" != *":${HOME}/.local/bin:"* ]]; then
+        export PATH="${PATH}:${HOME}/.local/bin"
+    fi
+fi
+if [[ ":$PATH:" == *":/usr/bin:"* ]]; then
+    if [[ -d /usr/sbin && ! -L /usr/sbin && ":$PATH:" != *":/usr/sbin:"* ]]; then
+        export PATH="${PATH}:/usr/sbin"
+    fi
+    if [[ -d /usr/share/john && ":$PATH:" != *":/usr/share/john:"* ]]; then
+        export PATH="${PATH}:/usr/share/john"
+    fi
 fi
 
 # ─── Argument parsing ────────────────────────────────────────────────────────
@@ -91,13 +110,16 @@ declare -a MANIFEST=(
     "S|bin|scalpel|scalpel|pacman"
     "S|bin|bulk_extractor|bulk_extractor|pacman"
     "S|bin|pdfid|python-pdfid|pacman"
+    "X|bin|pdfid.py|python-pdfid|pacman"
     "S|bin|pdf-parser|python-pdftools|pacman"
+    "X|bin|pdf-parser.py|python-pdftools|pacman"
     "S|bin|peepdf|peepdf|pacman"
     "S|bin|olevba|python-oletools|pacman"
     "S|bin|oleid|python-oletools|pacman"
     "S|bin|mmls|sleuthkit|pacman"
     "S|bin|fls|sleuthkit|pacman"
     "S|bin|vol|volatility3|pacman"
+    "X|bin|vol3|volatility3|pacman"
     "X|bin|luks2john|john|pacman"
     "X|bin|bitlocker2john|john|pacman"
     "X|bin|truecrypt_volume2john|john|pacman"
@@ -192,6 +214,55 @@ declare -a MANIFEST=(
 
 declare -A SEEN_KEYS
 MISSING_MUST=0
+APT_UPDATED=0
+
+SYS_PM="unknown"
+if command -v pacman &>/dev/null; then
+    SYS_PM="pacman"
+elif command -v apt-get &>/dev/null; then
+    SYS_PM="apt"
+fi
+
+declare -A APT_PKG_MAP=(
+    ["wireshark-cli"]="tshark"
+    ["perl-image-exiftool"]="libimage-exiftool-perl"
+    ["libnotify"]="libnotify-bin"
+    ["openbsd-netcat"]="netcat-openbsd"
+    ["python"]="python3"
+    ["python-pdfid"]="pdfid"
+    ["python-pdftools"]="pdf-parser"
+    ["python-oletools"]="python3-oletools"
+    ["glibc"]="libc-bin"
+    ["nfs-utils"]="nfs-common"
+    ["mariadb-clients"]="default-mysql-client"
+    ["postgresql-libs"]="postgresql-client"
+    ["bind"]="dnsutils"
+    ["zbar"]="zbar-tools"
+    ["p7zip"]="p7zip-full"
+    ["upx"]="upx-ucl"
+    ["xortool"]="pip:xortool"
+    ["git-dumper"]="pip:git-dumper"
+    ["peepdf"]="pip:peepdf"
+    ["stegseek"]="manual:https://github.com/RickdeJager/stegseek/releases"
+    ["pwninit"]="manual:https://github.com/io12/pwninit/releases"
+    ["rsactftool"]="manual:https://github.com/RsaCtfTool/RsaCtfTool"
+    ["hashpump"]="manual:https://github.com/bwall/HashPump"
+    ["hash-extender"]="manual:https://github.com/iagox86/hash_extender"
+)
+
+_resolve_pkg() {
+    local pm="$1" pkg="$2"
+    if [[ "$pm" == "pacman" && "$SYS_PM" == "apt" ]]; then
+        local mapped="${APT_PKG_MAP[$pkg]:-$pkg}"
+        case "$mapped" in
+            pip:*)    printf 'pip|%s' "${mapped#pip:}" ;;
+            manual:*) printf 'manual|%s' "${mapped#manual:}" ;;
+            *)        printf 'apt|%s' "$mapped" ;;
+        esac
+    else
+        printf '%s|%s' "$pm" "$pkg"
+    fi
+}
 
 # ─── Version-probe helpers ───────────────────────────────────────────────────
 
@@ -272,15 +343,24 @@ check_entry() {
             fi
             ;;
         gem)
-            if gem list --local "$tool" 2>/dev/null | grep -q "^${tool} "; then
+            if command -v "$tool" &>/dev/null || gem list --local "$tool" 2>/dev/null | grep -q "^${tool} "; then
                 present=true
                 version=$( _version_for_gem "$tool" )
+                [[ -z "$version" ]] && version="installed"
             fi
             ;;
         pip)
             if pip show "$tool" &>/dev/null 2>&1; then
                 present=true
                 version=$( _version_for_pip "$tool" )
+            else
+                local py_mod="$tool"
+                case "$tool" in
+                    Pillow)   py_mod="PIL" ;;
+                    pwntools) py_mod="pwn" ;;
+                esac
+                version=$( _version_for_python_import "$py_mod" 2>/dev/null ) || true
+                [[ -n "$version" ]] && present=true
             fi
             ;;
         python)
@@ -289,21 +369,45 @@ check_entry() {
             ;;
     esac
 
+    local eff_pm eff_pkg
+    IFS='|' read -r eff_pm eff_pkg <<< "$(_resolve_pkg "$pm" "$pkg")"
+
     # ── Auto-install (opt-in) ───────────────────────────────────────────
     if ! $present && $INSTALL; then
-        printf '  %s %s via %s …\n' "$(col "$CYN" "INSTALLING")" "$tool" "$pm" >&2
-        case "$pm" in
-            pacman) sudo pacman -S --noconfirm "$pkg" &>/dev/null && present=true ;;
-            gem)    gem install "$pkg" &>/dev/null && present=true ;;
-            pip)    pip install --break-system-packages "$pkg" &>/dev/null && present=true ;;
-        esac
-        if $present; then
-            case "$ctype" in
-                bin)    version=$( _version_for_bin "$tool" ) ;;
-                gem)    version=$( _version_for_gem "$tool" ) ;;
-                pip)    version=$( _version_for_pip "$tool" ) ;;
-                python) version=$( _version_for_python_import "$tool" ) ;;
+        if [[ "$eff_pm" == "manual" ]]; then
+            printf '  %s %s (manual install: %s)\n' "$(col "$YEL" "SKIP")" "$tool" "$eff_pkg" >&2
+        else
+            printf '  %s %s via %s …\n' "$(col "$CYN" "INSTALLING")" "$tool" "$eff_pm" >&2
+            case "$eff_pm" in
+                pacman) sudo pacman -S --noconfirm "$eff_pkg" &>/dev/null && present=true ;;
+                apt)
+                    if [[ "$APT_UPDATED" -eq 0 ]]; then
+                        sudo apt-get update -qq &>/dev/null || true
+                        APT_UPDATED=1
+                    fi
+                    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$eff_pkg" &>/dev/null && present=true
+                    ;;
+                gem)
+                    if gem install --user-install "$eff_pkg" &>/dev/null || sudo gem install "$eff_pkg" &>/dev/null; then
+                        present=true
+                    fi
+                    ;;
+                pip)
+                    if [[ -n "${VIRTUAL_ENV:-}" && -x "${VIRTUAL_ENV}/bin/pip" ]]; then
+                        "${VIRTUAL_ENV}/bin/pip" install "$eff_pkg" &>/dev/null && present=true
+                    else
+                        python3 -m pip install --break-system-packages "$eff_pkg" &>/dev/null && present=true
+                    fi
+                    ;;
             esac
+            if $present; then
+                case "$ctype" in
+                    bin)    version=$( _version_for_bin "$tool" ) ;;
+                    gem)    version=$( _version_for_gem "$tool" ) ;;
+                    pip)    version=$( _version_for_pip "$tool" ) ;;
+                    python) version=$( _version_for_python_import "$tool" ) ;;
+                esac
+            fi
         fi
     fi
 
@@ -317,14 +421,14 @@ check_entry() {
     local plain_line status
     if $present; then
         status="PRESENT"
-        plain_line="[OK]  ${tier_label} | PRESENT | ${tool} | ${version:-(version unknown)} | ${pm}:${pkg}"
+        plain_line="[OK]  ${tier_label} | PRESENT | ${tool} | ${version:-(version unknown)} | ${eff_pm}:${eff_pkg}"
     elif $broken; then
         status="BROKEN"
-        plain_line="[!!]  ${tier_label} | BROKEN  | ${tool} | ${version} | ${pm}:${pkg}"
+        plain_line="[!!]  ${tier_label} | BROKEN  | ${tool} | ${version} | ${eff_pm}:${eff_pkg}"
         [[ "$tier" == "M" ]] && (( MISSING_MUST++ )) || true
     else
         status="MISSING"
-        plain_line="[!!]  ${tier_label} | MISSING | ${tool} | - | ${pm}:${pkg}"
+        plain_line="[!!]  ${tier_label} | MISSING | ${tool} | - | ${eff_pm}:${eff_pkg}"
         [[ "$tier" == "M" ]] && (( MISSING_MUST++ )) || true
     fi
     printf '%s\n' "$plain_line" >> "$REPORT_FILE"
@@ -361,7 +465,7 @@ bootstrap-report.txt — TASK-SETUP-001
 Generated : ${ts}
 Host      : $(uname -n)
 OS        : $(uname -sr)
-Pacman    : $(command -v pacman &>/dev/null && pacman --version 2>&1 | head -n1 || echo "not found")
+Pkg Mgr   : $(if [[ "$SYS_PM" == "pacman" ]]; then pacman --version 2>&1 | head -n1; elif [[ "$SYS_PM" == "apt" ]]; then apt-get --version 2>&1 | head -n1; else echo "not found"; fi)
 Ruby/gem  : $(command -v gem   &>/dev/null && gem --version || echo "not found")
 pip       : $(command -v pip   &>/dev/null && pip --version  || echo "not found")
 ────────────────────────────────────────────────────────────────────────────────

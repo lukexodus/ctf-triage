@@ -754,3 +754,101 @@ def test_crypto_archive_fcrackzip_long_wordlist_and_hostile_name(tmp_path: pathl
     assert "buffer overflow" not in final_out.lower()
     assert "terminated by signal" not in res_final.stderr.lower()
     assert list(cwd.iterdir()) == []
+
+
+def test_kali_binwalk_v2_and_bootstrap_apt_compat(tmp_path: pathlib.Path) -> None:
+    """Verify Kali/Debian compatibility: binwalk v2.3.4 entropy fallback + apt-mapped bootstrap report."""
+    cwd = tmp_path / "cwd"
+    loot_id = tmp_path / "loot_id"
+    loot_for = tmp_path / "loot_for"
+    fake_bin = tmp_path / "fake_bin"
+    cwd.mkdir()
+    fake_bin.mkdir()
+
+    # Fake Kali binwalk 2.3.4: lacks --log, rejects non-int -l, writes <basename>.png on -E -J
+    fake_bw = fake_bin / "binwalk"
+    fake_bw.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, pathlib, sys\n"
+        "args = sys.argv[1:]\n"
+        "if '--help' in args:\n"
+        "    print('Binwalk v2.3.4\\n  -E, --entropy  Calculate file entropy\\n  -J, --save  Save plot as PNG\\n  -N, --nplot  Do not generate plot')\n"
+        "    sys.exit(0)\n"
+        "if '-l' in args:\n"
+        "    sys.stderr.write('error: -l requires integer log level\\n')\n"
+        "    sys.exit(1)\n"
+        "target = args[-1]\n"
+        "if '-E' in args and '-J' in args:\n"
+        "    pathlib.Path(os.path.basename(target) + '.png').write_bytes(b'PNG_V2_PLOT')\n"
+        "    print('DECIMAL       HEXADECIMAL     ENTROPY')\n"
+        "    sys.exit(0)\n"
+        "print('DECIMAL       HEXADECIMAL     DESCRIPTION')\n",
+        encoding="utf-8",
+    )
+    fake_bw.chmod(0o755)
+
+    sample = tmp_path / "sample.bin"
+    sample.write_bytes(b"KALI_BINWALK_TEST_" * 16)
+
+    env_bw = os.environ.copy()
+    env_bw["PATH"] = f"{fake_bin}:{env_bw['PATH']}"
+
+    r_id = subprocess.run(
+        ["bash", str(REPO / "modules/identify.sh"), str(sample), str(loot_id), "H4G{"],
+        cwd=cwd,
+        env=env_bw,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert r_id.returncode == 0, r_id.stderr
+    assert (loot_id / "binwalk_entropy.png").is_file()
+    assert (loot_id / "binwalk_entropy.png").read_bytes() == b"PNG_V2_PLOT"
+    assert list(cwd.iterdir()) == []
+
+    env_for = env_bw.copy()
+    env_for["CTF_FOCUS"] = "triage"
+    r_for = subprocess.run(
+        ["bash", str(REPO / "modules/forensics.sh"), str(sample), str(loot_for), "H4G{"],
+        cwd=cwd,
+        env=env_for,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert r_for.returncode == 0, r_for.stderr
+    assert (loot_for / "binwalk_entropy.png").is_file()
+    assert list(cwd.iterdir()) == []
+
+    # Fake apt-only PATH (no pacman) -> bootstrap-check.sh must emit apt: package names
+    apt_bin = tmp_path / "apt_bin"
+    apt_bin.mkdir()
+    for tool in (
+        "bash", "env", "dirname", "basename", "realpath", "mkdir", "date", "uname",
+        "timeout", "grep", "sed", "awk", "tr", "cut", "cat", "head", "tail", "wc",
+        "sort", "python3", "rm",
+    ):
+        src = shutil.which(tool)
+        if src:
+            os.symlink(src, apt_bin / tool)
+    fake_apt = apt_bin / "apt-get"
+    fake_apt.write_text("#!/bin/sh\necho 'apt 2.9.0 (amd64)'\n", encoding="utf-8")
+    fake_apt.chmod(0o755)
+
+    report = tmp_path / "kali-bootstrap.txt"
+    subprocess.run(
+        ["bash", str(REPO / "bootstrap-check.sh"), "--report", str(report)],
+        cwd=cwd,
+        env={"PATH": str(apt_bin), "HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    rep_txt = report.read_text(encoding="utf-8")
+    assert "Pkg Mgr   : apt 2.9.0" in rep_txt
+    for expected in ("apt:tshark", "apt:libimage-exiftool-perl", "apt:p7zip-full", "apt:dnsutils", "apt:libnotify-bin"):
+        assert expected in rep_txt, f"Missing Kali apt mapping {expected} in bootstrap report"
+    assert "pacman:" not in rep_txt
